@@ -9,6 +9,7 @@ import { registerHealthRoutes } from './routes/health.js';
 import { registerLibraryRoutes } from './routes/library.js';
 import { registerMatchRoutes } from './routes/match.js';
 import { registerParseRoutes } from './routes/parse.js';
+import { registerRenameRoutes } from './routes/rename.js';
 import { registerProviderRoutes } from './routes/providers.js';
 
 
@@ -44,6 +45,7 @@ export async function buildApp({ config, registry }: AppOptions): Promise<Fastif
   registerParseRoutes(app);
   registerMatchRoutes(app, providers);
   registerLibraryRoutes(app, config.mediaRoot);
+  registerRenameRoutes(app, providers, config);
   registerProviderRoutes(app, providers);
 
   const publicDir = config.publicDir ?? defaultPublicDir();

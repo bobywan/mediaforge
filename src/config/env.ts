@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_EPISODE_FORMAT, DEFAULT_MOVIE_FORMAT } from '../core/namer.js';
 
 /** Une variable vide dans .env équivaut à « non définie ». */
 const optionalString = z
@@ -12,6 +13,8 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   MEDIA_ROOT: z.string().default('./media'),
   PUBLIC_DIR: optionalString,
+  MOVIE_FORMAT: optionalString,
+  EPISODE_FORMAT: optionalString,
   TMDB_API_KEY: optionalString,
   TMDB_READ_TOKEN: optionalString,
   TMDB_LANGUAGE: z.string().default('fr-FR'),
@@ -26,6 +29,8 @@ export interface Config {
   logLevel: z.infer<typeof schema>['LOG_LEVEL'];
   mediaRoot: string;
   publicDir: string | undefined;
+  movieFormat: string;
+  episodeFormat: string;
   tmdbApiKey: string | undefined;
   tmdbReadToken: string | undefined;
   tmdbLanguage: string;
@@ -47,6 +52,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: e.LOG_LEVEL,
     mediaRoot: e.MEDIA_ROOT,
     publicDir: e.PUBLIC_DIR,
+    movieFormat: e.MOVIE_FORMAT ?? DEFAULT_MOVIE_FORMAT,
+    episodeFormat: e.EPISODE_FORMAT ?? DEFAULT_EPISODE_FORMAT,
     tmdbApiKey: e.TMDB_API_KEY,
     tmdbReadToken: e.TMDB_READ_TOKEN,
     tmdbLanguage: e.TMDB_LANGUAGE,

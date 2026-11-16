@@ -1,0 +1,91 @@
+import type { EpisodeDetails, MediaMatch, ProviderId, SearchQuery } from '../api/provider.js';
+import type { ProviderRegistry } from '../api/registry.js';
+import { rankMatches, type ScoredMatch } from '../core/matcher.js';
+import { parseFilename } from '../core/parser/parseFilename.js';
+import type { ParsedMedia } from '../core/types.js';
+
+export interface MatchError {
+  status: 400 | 502;
+  message: string;
+}
+
+export interface MatchOutcome {
+  parsed: ParsedMedia;
+  provider: ProviderId | null;
+  matches: ScoredMatch[];
+  episodes: EpisodeDetails[];
+  error?: MatchError;
+}
+
+type SearchResult = { provider: ProviderId | null; raw: MediaMatch[] } | { error: MatchError };
+
+/** Évite de relancer la même recherche pour chaque épisode d'une série. */
+export type SearchCache = Map<string, Promise<SearchResult>>;
+
+export interface Logger {
+  warn(obj: object, msg?: string): void;
+}
+
+async function search(
+  registry: ProviderRegistry,
+  requested: string,
+  query: SearchQuery,
+  log: Logger,
+): Promise<SearchResult> {
+  if (requested === 'auto') {
+    const { provider, matches } = await registry.searchAutoDetailed(query);
+    return { provider, raw: matches };
+  }
+  const provider = registry.get(requested as ProviderId);
+  if (!provider || !provider.isConfigured()) {
+    return { error: { status: 400, message: `Fournisseur « ${requested} » indisponible ou non configuré.` } };
+  }
+  try {
+    return { provider: provider.id, raw: await provider.search(query) };
+  } catch (err) {
+    log.warn({ err, provider: requested }, 'Recherche en erreur');
+    return { error: { status: 502, message: `Le fournisseur « ${requested} » a échoué.` } };
+  }
+}
+
+export async function matchFilename(
+  registry: ProviderRegistry,
+  filename: string,
+  requested = 'auto',
+  log: Logger = { warn: () => {} },
+  cache?: SearchCache,
+): Promise<MatchOutcome> {
+  const parsed = parseFilename(filename);
+  if (!parsed.title) return { parsed, provider: null, matches: [], episodes: [] };
+
+  const query: SearchQuery = {
+    title: parsed.title,
+    kind: parsed.kind,
+    ...(parsed.year ? { year: parsed.year } : {}),
+  };
+
+  const key = JSON.stringify([requested, query]);
+  let pending = cache?.get(key);
+  if (!pending) {
+    pending = search(registry, requested, query, log);
+    cache?.set(key, pending);
+  }
+  const result = await pending;
+  if ('error' in result) return { parsed, provider: null, matches: [], episodes: [], error: result.error };
+
+  const matches = rankMatches(query, result.raw);
+  const best = matches[0];
+  const episodes: EpisodeDetails[] = [];
+  const provider = result.provider ? registry.get(result.provider) : undefined;
+  if (best && best.type === 'series' && parsed.season !== undefined && provider?.getEpisode) {
+    for (const ep of parsed.episodes) {
+      try {
+        const details = await provider.getEpisode(best.id, parsed.season, ep);
+        if (details) episodes.push(details);
+      } catch (err) {
+        log.warn({ err, episode: ep }, 'Détail d’épisode indisponible');
+      }
+    }
+  }
+  return { parsed, provider: result.provider, matches, episodes };
+}

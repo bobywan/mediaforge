@@ -29,6 +29,11 @@
     #list .size { margin-left: auto; color: var(--muted); white-space: nowrap; }
     button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
     button:disabled { opacity: .5; cursor: default; }
+    #rename { margin-top: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+    #rename h2 { margin: 0 0 8px; font-size: 1.05rem; }
+    #rename table { margin-top: 8px; }
+    .st-ready { color: #1a7f37; } .st-review { color: #b7791f; } .st-conflict, .st-error, .st-no-match { color: #c0392b; } .st-unchanged, .st-done { color: var(--muted); }
+    .dest { font-family: ui-monospace, monospace; font-size: .82rem; word-break: break-all; }
     .tag { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); font-size: .8rem; margin-right: 4px; }
   </style>
 </head>
@@ -49,7 +54,21 @@
     <div class="bar" style="margin:12px 0 0">
       <button id="analyseSel" disabled>Analyser la sélection</button>
       <button id="analyseDir">Analyser tout le dossier</button>
+      <button id="planSel" disabled>Préparer le renommage (sélection)</button>
+      <button id="planDir">Préparer le renommage (dossier)</button>
       <span id="libStatus" class="sub" style="margin:0"></span>
+    </div>
+  </section>
+  <section id="rename" hidden>
+    <h2>Aperçu du renommage</h2>
+    <p class="sub" style="margin:0">Rien n'est modifié tant que tu n'as pas cliqué sur « Appliquer ». Les lignes à faible confiance ne sont pas cochées.</p>
+    <div class="wrap">
+      <table><thead><tr><th></th><th>Source</th><th>Destination</th><th>État</th></tr></thead><tbody id="planBody"></tbody></table>
+    </div>
+    <div class="bar" style="margin:12px 0 0">
+      <button id="applyBtn">Appliquer la sélection</button>
+      <button id="undoBtn" hidden>Annuler le dernier renommage</button>
+      <span id="renameStatus" class="sub" style="margin:0"></span>
     </div>
   </section>
   <div class="wrap">
@@ -118,7 +137,7 @@
     currentPath = data.path;
     crumbs.textContent = '/media/' + data.path;
     list.replaceChildren();
-    analyseSel.disabled = true;
+    analyseSel.disabled = true; planSel.disabled = true;
     if (data.parent !== null) {
       const up = document.createElement('div');
       const a = document.createElement('a'); a.textContent = '↑ Dossier parent'; a.onclick = () => openDir(data.parent);
@@ -131,7 +150,7 @@
         row.append(a);
       } else {
         const cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.path = e.path;
-        cb.onchange = () => { analyseSel.disabled = !list.querySelector('input:checked'); };
+        cb.onchange = () => { analyseSel.disabled = planSel.disabled = !list.querySelector('input[data-path]:checked'); };
         const label = document.createElement('span'); label.textContent = e.name;
         const size = document.createElement('span'); size.className = 'size'; size.textContent = fmt(e.size ?? 0);
         row.append(cb, label, size);
@@ -150,7 +169,101 @@
     libStatus.textContent = `${paths.length} fichier(s) analysé(s)`;
   }
 
-  analyseSel.onclick = () => analyse([...list.querySelectorAll('input:checked')].map(cb => cb.dataset.path));
+  const planSel = document.getElementById('planSel');
+  const planBody = document.getElementById('planBody');
+  const renameBox = document.getElementById('rename');
+  const renameStatus = document.getElementById('renameStatus');
+  const applyBtn = document.getElementById('applyBtn');
+  const undoBtn = document.getElementById('undoBtn');
+  let lastApplied = [];
+  const LABELS = { ready: 'Prêt', review: 'À vérifier', unchanged: 'Déjà bien nommé', conflict: 'Conflit', 'no-match': 'Sans correspondance', error: 'Erreur' };
+
+  async function postJson(url, payload) {
+    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message ?? data.error ?? 'Erreur');
+    return data;
+  }
+
+  async function preparePlan(paths) {
+    if (!paths.length) { libStatus.textContent = 'Aucune vidéo trouvée'; return; }
+    if (paths.length > 500) { alert('Plus de 500 fichiers : seuls les 500 premiers sont préparés.'); paths = paths.slice(0, 500); }
+    libStatus.textContent = `Préparation du renommage (${paths.length} fichier(s))…`;
+    try {
+      const { items } = await postJson('/api/rename/plan', { files: paths, provider: select.value });
+      renderPlan(items);
+      libStatus.textContent = '';
+    } catch (e) { libStatus.textContent = e.message; }
+  }
+
+  function renderPlan(items) {
+    planBody.replaceChildren();
+    renameStatus.textContent = '';
+    for (const it of items) {
+      const tr = document.createElement('tr');
+      const tdCb = document.createElement('td');
+      if (it.destination && (it.status === 'ready' || it.status === 'review')) {
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = it.status === 'ready';
+        cb.dataset.from = it.source; cb.dataset.to = it.destination; tdCb.append(cb);
+      }
+      tr.append(tdCb);
+      cell(tr, it.source);
+      const d = cell(tr, it.destination ?? ''); d.className = 'dest';
+      const st = cell(tr, '');
+      st.className = 'st-' + it.status;
+      const conf = it.match ? ` · ${it.match.title}${it.match.year ? ` (${it.match.year})` : ''} ${Math.round(it.match.score * 100)} %` : '';
+      st.textContent = (LABELS[it.status] ?? it.status) + conf + (it.message ? ' — ' + it.message : '');
+      planBody.append(tr);
+    }
+    renameBox.hidden = false;
+    renameBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  applyBtn.onclick = async () => {
+    const boxes = [...planBody.querySelectorAll('input:checked')];
+    if (!boxes.length) { renameStatus.textContent = 'Rien de coché.'; return; }
+    if (!confirm(`Renommer / déplacer ${boxes.length} fichier(s) dans la bibliothèque ?`)) return;
+    applyBtn.disabled = true;
+    try {
+      const { results } = await postJson('/api/rename/apply', { operations: boxes.map(b => ({ from: b.dataset.from, to: b.dataset.to })) });
+      const byFrom = new Map(results.map(r => [r.from, r]));
+      for (const b of boxes) {
+        const r = byFrom.get(b.dataset.from);
+        const tr = b.closest('tr');
+        const st = tr.lastElementChild;
+        st.className = r.status === 'renamed' ? 'st-done' : 'st-error';
+        st.textContent = r.status === 'renamed' ? '✓ Renommé' : r.status === 'skipped' ? 'Ignoré' : '✗ ' + r.error;
+        b.disabled = true; b.checked = false;
+      }
+      lastApplied = results.filter(r => r.status === 'renamed').map(r => ({ from: r.to, to: r.from })).reverse();
+      undoBtn.hidden = !lastApplied.length;
+      renameStatus.textContent = `${lastApplied.length} / ${results.length} renommé(s).`;
+      await openDir(currentPath);
+    } catch (e) { renameStatus.textContent = e.message; }
+    applyBtn.disabled = false;
+  };
+
+  undoBtn.onclick = async () => {
+    if (!lastApplied.length || !confirm(`Remettre ${lastApplied.length} fichier(s) à leur emplacement d'origine ?`)) return;
+    try {
+      const { results } = await postJson('/api/rename/apply', { operations: lastApplied });
+      const failed = results.filter(r => r.status === 'error');
+      renameStatus.textContent = failed.length ? `Annulation partielle : ${failed.length} échec(s) — ${failed[0].error}` : 'Renommage annulé.';
+      lastApplied = failed; undoBtn.hidden = !failed.length;
+      await openDir(currentPath);
+    } catch (e) { renameStatus.textContent = e.message; }
+  };
+
+  planSel.onclick = () => preparePlan([...list.querySelectorAll('input[data-path]:checked')].map(cb => cb.dataset.path));
+  document.getElementById('planDir').onclick = async () => {
+    libStatus.textContent = 'Recherche des vidéos…';
+    const res = await fetch('/api/library/scan?path=' + encodeURIComponent(currentPath));
+    const data = await res.json();
+    if (!res.ok) { libStatus.textContent = data.error ?? 'Erreur'; return; }
+    await preparePlan(data.files.map(f => f.path));
+  };
+
+  analyseSel.onclick = () => analyse([...list.querySelectorAll('input[data-path]:checked')].map(cb => cb.dataset.path));
   document.getElementById('analyseDir').onclick = async () => {
     libStatus.textContent = 'Recherche des vidéos…';
     const res = await fetch('/api/library/scan?path=' + encodeURIComponent(currentPath));

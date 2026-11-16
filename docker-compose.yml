@@ -19,6 +19,8 @@ services:
       TMDB_READ_TOKEN: "${TMDB_READ_TOKEN:-}"
       TMDB_LANGUAGE: "${TMDB_LANGUAGE:-fr-FR}"
       OMDB_API_KEY: "${OMDB_API_KEY:-}"
+      MOVIE_FORMAT: "${MOVIE_FORMAT:-}"
+      EPISODE_FORMAT: "${EPISODE_FORMAT:-}"
     volumes:
       # Bibliothèque à renommer : adapter le chemin côté NAS (ex. /volume1/media).
       - "${MEDIA_PATH:-./media}:/media"

@@ -29,7 +29,7 @@ export class LibraryPathError extends Error {
 const MAX_SCAN_FILES = 5000;
 const MAX_SCAN_DEPTH = 8;
 
-function isVideo(name: string): boolean {
+export function isVideo(name: string): boolean {
   return VIDEO_EXTENSIONS.has(path.extname(name).slice(1).toLowerCase());
 }
 
