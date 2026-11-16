@@ -2,8 +2,7 @@
 # Les clés API vont dans un fichier .env (voir .env.example) ou dans les variables de la stack Portainer.
 services:
   mediaforge:
-    build: .
-    image: mediaforge:latest
+    image: ghcr.io/bobywan/mediaforge:latest
     container_name: mediaforge
     restart: unless-stopped
     ports:
