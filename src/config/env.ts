@@ -24,6 +24,8 @@ const schema = z.object({
   TMDB_READ_TOKEN: optionalString,
   TMDB_LANGUAGE: z.string().default('fr-FR'),
   OMDB_API_KEY: optionalString,
+  // Variable vide = valeur par défaut (le palier gratuit d'OMDb donne 1000 requêtes par jour).
+  OMDB_DAILY_LIMIT: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(1).max(1_000_000).default(1000)),
   ANIDB_CLIENT: optionalString,
   ANIDB_CLIENT_VERSION: optionalString,
 });
@@ -45,6 +47,7 @@ export interface Config {
   tmdbReadToken: string | undefined;
   tmdbLanguage: string;
   omdbApiKey: string | undefined;
+  omdbDailyLimit: number;
   anidbClient: string | undefined;
   anidbClientVersion: string | undefined;
 }
@@ -72,6 +75,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     tmdbReadToken: e.TMDB_READ_TOKEN,
     tmdbLanguage: e.TMDB_LANGUAGE,
     omdbApiKey: e.OMDB_API_KEY,
+    omdbDailyLimit: e.OMDB_DAILY_LIMIT,
     anidbClient: e.ANIDB_CLIENT,
     anidbClientVersion: e.ANIDB_CLIENT_VERSION,
   };

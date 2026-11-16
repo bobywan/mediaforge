@@ -5,6 +5,8 @@ export class HttpError extends Error {
     message: string,
     readonly status: number,
     readonly url: string,
+    /** Début du corps de la réponse d'erreur (certaines API y détaillent la cause, ex. quota OMDb). */
+    readonly body = '',
   ) {
     super(message);
     this.name = 'HttpError';
@@ -33,6 +35,13 @@ function retryAfterMs(res: Response): number | undefined {
     : undefined;
 }
 
+/** Retire la clé API de l'URL conservée dans l'erreur : elle finirait dans les logs. */
+function redact(url: string): string {
+  const u = new URL(url);
+  for (const key of ['apikey', 'api_key']) u.searchParams.delete(key);
+  return u.toString();
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** GET JSON avec timeout et nouvelles tentatives. Lève HttpError pour un statut non 2xx. */
@@ -51,7 +60,8 @@ export async function fetchJson<T>(url: string, options: FetchJsonOptions = {}):
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (res.ok) return (await res.json()) as T;
-      const error = new HttpError(`HTTP ${res.status} sur ${new URL(url).host}`, res.status, url);
+      const body = (await res.text().catch(() => '')).slice(0, 200);
+      const error = new HttpError(`HTTP ${res.status} sur ${new URL(url).host}`, res.status, redact(url), body);
       if (res.status !== 429 && res.status < 500) throw error;
       lastError = error;
       if (res.status === 429) delay = retryAfterMs(res);

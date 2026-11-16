@@ -21,8 +21,11 @@ export interface RegistryConfig {
   tmdbReadToken?: string | undefined;
   tmdbLanguage?: string | undefined;
   omdbApiKey?: string | undefined;
+  omdbDailyLimit?: number | undefined;
   anidbClient?: string | undefined;
   anidbClientVersion?: string | undefined;
+  /** Dossier de données (celui du cache SQLite) ; AniDB y stocke son dump de titres. */
+  dataDir?: string | undefined;
 }
 
 export class ProviderRegistry {
@@ -72,8 +75,13 @@ export function createRegistry(config: RegistryConfig = {}, cache?: ApiCache): P
       limiter: limiter('tmdb'),
     }),
     new TvmazeProvider({ limiter: limiter('tvmaze') }),
-    new AnidbProvider({ client: config.anidbClient, clientVersion: config.anidbClientVersion }),
-    new OmdbProvider({ apiKey: config.omdbApiKey }),
+    new AnidbProvider({ client: config.anidbClient, clientVersion: config.anidbClientVersion, dataDir: config.dataDir }),
+    new OmdbProvider({
+      apiKey: config.omdbApiKey,
+      ...(config.omdbDailyLimit && { dailyLimit: config.omdbDailyLimit }),
+      db: cache?.db,
+      limiter: limiter('omdb'),
+    }),
   ];
   return new ProviderRegistry(
     cache

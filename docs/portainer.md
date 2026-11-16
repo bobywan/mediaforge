@@ -22,6 +22,8 @@ Portainer → Stacks → Add stack → **Repository**
 | `TMDB_API_KEY` ou `TMDB_READ_TOKEN` | clé TMDb |
 | `TMDB_LANGUAGE` | ex. `fr-FR` |
 | `OMDB_API_KEY` | optionnel |
+| `OMDB_DAILY_LIMIT` | requêtes OMDb réelles par jour UTC (défaut `1000`) ; au-delà, OMDb est en pause jusqu'à minuit UTC |
+| `ANIDB_CLIENT` / `ANIDB_CLIENT_VERSION` | optionnel : active AniDB (dump des titres, 1 téléchargement par 24 h dans `/data`) ; ex. `mediaforgeboby` / `1` |
 | `SCAN_INTERVAL_MINUTES` | scan automatique de la bibliothèque, en minutes (défaut `0` = désactivé) |
 | `SCAN_BATCH` | fichiers vérifiés par scan (défaut `200`) |
 

@@ -37,17 +37,18 @@ export interface MetadataProvider {
   getEpisode?(seriesId: string, season: number, episode: number): Promise<EpisodeDetails | null>;
 }
 
-export class NotImplementedError extends Error {
-  constructor(provider: string) {
-    super(`Le fournisseur ${provider} n'est pas encore implémenté.`);
-    this.name = 'NotImplementedError';
-  }
-}
-
 export class ProviderNotConfiguredError extends Error {
   constructor(provider: string) {
     super(`Le fournisseur ${provider} n'est pas configuré (clé API manquante).`);
     this.name = 'ProviderNotConfiguredError';
+  }
+}
+
+/** Quota quotidien épuisé : le fournisseur est en pause jusqu'à minuit UTC. */
+export class QuotaExceededError extends Error {
+  constructor(provider: string, limit: number) {
+    super(`Quota quotidien ${provider} atteint (${limit} requêtes) : fournisseur en pause jusqu'à minuit UTC.`);
+    this.name = 'QuotaExceededError';
   }
 }
 
