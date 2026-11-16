@@ -26,7 +26,7 @@
 <body>
 <main>
   <h1>MediaForge</h1>
-  <p class="sub">Dépose des fichiers pour voir comment leur nom est analysé. Le renommage viendra ensuite.</p>
+  <p class="sub">Dépose des fichiers : le nom est analysé puis comparé aux bases de métadonnées. Le renommage viendra ensuite.</p>
   <div class="bar">
     <label for="provider">Source des métadonnées</label>
     <select id="provider"><option value="auto">Automatique</option></select>
@@ -35,7 +35,7 @@
   <div id="drop">Glisse-dépose des fichiers ici</div>
   <div class="wrap">
     <table id="results" hidden>
-      <thead><tr><th>Fichier</th><th>Type</th><th>Titre</th><th>Année</th><th>S/É</th><th>Qualité</th></tr></thead>
+      <thead><tr><th>Fichier</th><th>Type</th><th>Titre</th><th>Année</th><th>S/É</th><th>Qualité</th><th>Correspondance</th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
@@ -59,8 +59,9 @@
   function cell(tr, text) { const td = document.createElement('td'); td.textContent = text ?? ''; tr.append(td); return td; }
 
   async function addFile(name) {
-    const res = await fetch('/api/parse', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filename: name }) });
-    const p = await res.json();
+    const res = await fetch('/api/match', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filename: name, provider: select.value }) });
+    const data = await res.json();
+    const p = data.parsed ?? {};
     const tr = document.createElement('tr');
     cell(tr, name);
     cell(tr, p.kind);
@@ -68,6 +69,17 @@
     cell(tr, p.year);
     cell(tr, p.season != null || p.episodes?.length ? `S${p.season ?? '?'} É${p.episodes.join(',') || '—'}` : '');
     cell(tr, [p.resolution, p.source, p.videoCodec].filter(Boolean).join(' · '));
+    const td = cell(tr, '');
+    if (!res.ok) {
+      td.textContent = data.error ?? 'Erreur';
+    } else if (!data.matches.length) {
+      td.textContent = 'Aucune correspondance';
+    } else {
+      const best = data.matches[0];
+      const ep = data.episodes?.[0];
+      td.textContent = `${best.title}${best.year ? ` (${best.year})` : ''}${ep?.title ? ` — ${ep.title}` : ''} · ${Math.round(best.score * 100)} % · ${data.provider}`;
+      if (data.matches.length > 1) td.title = data.matches.slice(0, 5).map(m => `${m.title}${m.year ? ` (${m.year})` : ''} — ${Math.round(m.score * 100)} %`).join('\n');
+    }
     body.append(tr);
     table.hidden = false;
   }

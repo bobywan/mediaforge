@@ -38,15 +38,22 @@ export class ProviderRegistry {
 
   /** Mode automatique : premier fournisseur qui répond avec des résultats. */
   async searchAuto(query: SearchQuery): Promise<MediaMatch[]> {
+    return (await this.searchAutoDetailed(query)).matches;
+  }
+
+  /** Comme `searchAuto`, en indiquant quel fournisseur a répondu. */
+  async searchAutoDetailed(
+    query: SearchQuery,
+  ): Promise<{ provider: ProviderId | null; matches: MediaMatch[] }> {
     for (const provider of this.forKind(query.kind)) {
       try {
         const matches = await provider.search(query);
-        if (matches.length > 0) return matches;
+        if (matches.length > 0) return { provider: provider.id, matches };
       } catch {
         // Fournisseur en erreur : on passe au suivant.
       }
     }
-    return [];
+    return { provider: null, matches: [] };
   }
 }
 
