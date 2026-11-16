@@ -14,6 +14,9 @@ const schema = z.object({
   MEDIA_ROOT: z.string().default('./media'),
   DATA_DIR: z.string().default('./data'),
   MAX_SCAN_DEPTH: z.coerce.number().int().min(1).max(64).default(20),
+  // Max 7 jours : au-delà de 2^31 ms, setInterval se déclencherait en boucle.
+  SCAN_INTERVAL_MINUTES: z.coerce.number().int().min(0).max(10080).default(0),
+  SCAN_BATCH: z.coerce.number().int().min(1).max(2000).default(200),
   PUBLIC_DIR: optionalString,
   MOVIE_FORMAT: optionalString,
   EPISODE_FORMAT: optionalString,
@@ -32,6 +35,9 @@ export interface Config {
   mediaRoot: string;
   dataDir: string;
   maxScanDepth: number;
+  /** 0 = scan automatique désactivé. */
+  scanIntervalMinutes: number;
+  scanBatch: number;
   publicDir: string | undefined;
   movieFormat: string;
   episodeFormat: string;
@@ -57,6 +63,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mediaRoot: e.MEDIA_ROOT,
     dataDir: e.DATA_DIR,
     maxScanDepth: e.MAX_SCAN_DEPTH,
+    scanIntervalMinutes: e.SCAN_INTERVAL_MINUTES,
+    scanBatch: e.SCAN_BATCH,
     publicDir: e.PUBLIC_DIR,
     movieFormat: e.MOVIE_FORMAT ?? DEFAULT_MOVIE_FORMAT,
     episodeFormat: e.EPISODE_FORMAT ?? DEFAULT_EPISODE_FORMAT,

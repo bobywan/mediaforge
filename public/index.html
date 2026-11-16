@@ -29,8 +29,10 @@
     #list .size { margin-left: auto; color: var(--muted); white-space: nowrap; }
     button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
     button:disabled { opacity: .5; cursor: default; }
-    #rename { margin-top: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
-    #rename h2 { margin: 0 0 8px; font-size: 1.05rem; }
+    #idx button.cnt { margin-right: 4px; padding: 2px 8px; }
+    #idx button.cnt.on { border-color: var(--accent); color: var(--accent); }
+    #idx, #rename { margin-top: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+    #idx h2, #rename h2 { margin: 0 0 8px; font-size: 1.05rem; }
     #rename table { margin-top: 8px; }
     .st-ready { color: #1a7f37; } .st-review { color: #b7791f; } .st-conflict, .st-error, .st-no-match { color: #c0392b; } .st-unchanged, .st-done { color: var(--muted); }
     .dest { font-family: ui-monospace, monospace; font-size: .82rem; word-break: break-all; }
@@ -59,8 +61,16 @@
       <span id="libStatus"class="sub" style="margin:0"></span>
     </div>
   </section>
+  <section id="idx" hidden>
+    <h2>Bibliothèque suivie</h2>
+    <div class="bar" style="margin:0 0 8px">
+      <span id="idxCounts"></span>
+      <button id="idxScan">Scanner maintenant</button>
+    </div>
+    <div id="idxMsg" class="sub" style="margin:0"></div>
+  </section>
   <section id="rename" hidden>
-    <h2>Aperçu du renommage</h2>
+    <h2 id="renameTitle">Aperçu du renommage</h2>
     <p class="sub" style="margin:0">Rien n'est modifié tant que tu n'as pas cliqué sur « Appliquer ». Rien n'est coché par défaut : coche toi-même les lignes à renommer.</p>
     <div class="wrap">
       <table><thead><tr><th></th><th>Source</th><th>Destination</th><th>État</th></tr></thead><tbody id="planBody"></tbody></table>
@@ -68,6 +78,8 @@
     <div class="bar" style="margin:12px 0 0">
       <button id="checkAll">Tout cocher</button>
       <button id="applyBtn">Appliquer la sélection</button>
+      <button id="ignoreBtn" hidden>Ignorer la sélection</button>
+      <button id="unignoreBtn" hidden>Retirer de la liste</button>
       <button id="undoBtn" hidden>Annuler le dernier renommage</button>
       <span id="renameStatus" class="sub" style="margin:0"></span>
     </div>
@@ -193,7 +205,8 @@
   const applyBtn = document.getElementById('applyBtn');
   const undoBtn = document.getElementById('undoBtn');
   let lastApplied = [];
-  const LABELS = { ready: 'Prêt', review: 'À vérifier', unchanged: 'Déjà bien nommé', conflict: 'Conflit', 'no-match': 'Sans correspondance', error: 'Erreur' };
+  const LABELS = { ready: 'Prêt', review: 'À vérifier', unchanged: 'Déjà bien nommé', conflict: 'Conflit', 'no-match': 'Sans correspondance', error: 'Erreur', ignored: 'Ignoré' };
+  let indexState = null; // index tab shown in the plan table, null = manual plan
 
   async function postJson(url, payload) {
     const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
@@ -231,7 +244,13 @@
   }
 
   // shortcut: one table row per item, rendered in slices; no virtual scrolling, upgrade if 50k+ rows get sluggish.
-  function renderPlan(items) {
+  function renderPlan(items, state = null) {
+    indexState = state;
+    document.getElementById('renameTitle').textContent = state ? 'Bibliothèque suivie : ' + IDX_LABELS[state] : 'Aperçu du renommage';
+    applyBtn.hidden = state === 'ignored';
+    ignoreBtn.hidden = !state || state === 'ignored';
+    unignoreBtn.hidden = state !== 'ignored';
+    for (const b of idxCounts.querySelectorAll('button')) b.classList.toggle('on', b.dataset.state === state);
     planBody.replaceChildren();
     renameStatus.textContent = '';
     renameBox.hidden = false;
@@ -247,9 +266,12 @@
   function planRow(it) {
     const tr = document.createElement('tr');
     const tdCb = document.createElement('td');
-    if (it.destination && (it.status === 'ready' || it.status === 'review')) {
+    const renamable = it.destination && (it.status === 'ready' || it.status === 'review');
+    if (renamable || indexState) {
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = false;
-      cb.dataset.from = it.source; cb.dataset.to = it.destination; tdCb.append(cb);
+      cb.dataset.src = it.source;
+      if (renamable) { cb.dataset.from = it.source; cb.dataset.to = it.destination; }
+      tdCb.append(cb);
     }
     tr.append(tdCb);
     cell(tr, it.source);
@@ -264,7 +286,7 @@
   document.getElementById('checkAll').onclick = () => planBody.querySelectorAll('input:not(:disabled)').forEach(b => { b.checked = true; });
 
   applyBtn.onclick = async () => {
-    const boxes = [...planBody.querySelectorAll('input:checked')];
+    const boxes = [...planBody.querySelectorAll('input:checked[data-to]')]; // index rows without destination can't be renamed
     if (!boxes.length) { renameStatus.textContent = 'Rien de coché.'; return; }
     if (!confirm(`Renommer / déplacer ${boxes.length} fichier(s) dans la bibliothèque ?`)) return;
     applyBtn.disabled = true;
@@ -284,9 +306,103 @@
       undoBtn.hidden = !lastApplied.length;
       renameStatus.textContent = `${lastApplied.length} / ${results.length} renommé(s).` + (error ? ` Interrompu : ${error}` : '');
       await openDir(currentPath);
+      refreshStatus();
     } catch (e) { renameStatus.textContent = e.message; }
     applyBtn.disabled = false;
   };
+
+  // ---- Bibliothèque suivie (index automatique) ----
+  const idxBox = document.getElementById('idx');
+  const idxCounts = document.getElementById('idxCounts');
+  const idxMsg = document.getElementById('idxMsg');
+  const idxScan = document.getElementById('idxScan');
+  const ignoreBtn = document.getElementById('ignoreBtn');
+  const unignoreBtn = document.getElementById('unignoreBtn');
+  const IDX_LABELS = { to_rename: 'À traiter', no_match: 'Sans correspondance', conflict: 'Conflits', ignored: 'Ignorés' };
+  const IDX_COUNTERS = [['ok', 'OK'], ['to_rename', 'À traiter'], ['no_match', 'Sans correspondance'], ['conflict', 'Conflits'], ['ignored', 'Ignorés'], ['pending', 'En attente']];
+  let idxTimer = 0, idxLoad = 0;
+
+  async function getJson(url) {
+    const res = await fetch(url);
+    const data = await res.json().catch(() => ({}));
+    return { res, data };
+  }
+
+  async function refreshStatus() {
+    clearTimeout(idxTimer);
+    let res, s;
+    try { ({ res, data: s } = await getJson('/api/index/status')); } catch { idxMsg.textContent = 'Erreur réseau'; return; }
+    if (res.status === 503) { idxBox.hidden = true; document.getElementById('status').textContent = 'Suivi automatique indisponible'; return; }
+    if (!res.ok) { idxMsg.textContent = s.error ?? 'Erreur'; return; }
+    idxBox.hidden = false;
+    idxCounts.replaceChildren();
+    for (const [k, label] of IDX_COUNTERS) {
+      const text = `${label} : ${s.counts?.[k] ?? 0}`;
+      if (!IDX_LABELS[k]) { idxCounts.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: text })); continue; }
+      const b = Object.assign(document.createElement('button'), { className: 'cnt', textContent: text });
+      b.dataset.state = k; b.classList.toggle('on', k === indexState);
+      b.onclick = () => loadIndex(k);
+      idxCounts.append(b);
+    }
+    idxScan.disabled = s.running;
+    idxMsg.textContent = (s.running ? 'Scan en cours… ' : '') + 'dernier scan : ' + (s.lastRunAt ? new Date(s.lastRunAt).toLocaleString('fr-FR') : 'jamais') + (s.lastError ? ' — erreur : ' + s.lastError : '');
+    if (s.running) { clearTimeout(idxTimer); idxTimer = setTimeout(refreshStatus, 3000); } // re-armed only while running
+  }
+
+  idxScan.onclick = async () => {
+    idxScan.disabled = true;
+    try { await postJson('/api/index/scan', {}); } catch (e) { idxMsg.textContent = e.message; idxScan.disabled = false; return; }
+    refreshStatus();
+  };
+
+  async function loadIndex(state) {
+    const token = ++idxLoad; // a newer click supersedes this load
+    const items = [];
+    let cursor = null, error = '';
+    do {
+      idxMsg.textContent = `Chargement ${IDX_LABELS[state]}… ${items.length}`;
+      let res, data;
+      try { ({ res, data } = await getJson(`/api/index/items?state=${state}&limit=1000` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''))); } catch { error = 'Erreur réseau'; break; }
+      if (token !== idxLoad) return;
+      if (!res.ok) { error = data.error ?? 'Erreur'; break; }
+      items.push(...data.items);
+      cursor = data.next;
+    } while (cursor);
+    renderPlan(items, state);
+    refreshStatus(); // restores the status line and the running poll
+    if (error) idxMsg.textContent = `${error} (${items.length} chargé(s))`;
+  }
+
+  // Sequential batches of 500 (API max 1000); returns paths done so far plus the error.
+  async function markPaths(url, paths) {
+    const done = [];
+    try {
+      for (let i = 0; i < paths.length; i += 500) {
+        renameStatus.textContent = `Mise à jour (${i} / ${paths.length})…`;
+        const batch = paths.slice(i, i + 500);
+        await postJson(url, { paths: batch });
+        done.push(...batch);
+      }
+    } catch (e) { return { done, error: e.message }; }
+    return { done, error: '' };
+  }
+
+  async function markSelection(url, btn, verb) {
+    const boxes = [...planBody.querySelectorAll('input:checked')];
+    if (!boxes.length) { renameStatus.textContent = 'Rien de coché.'; return; }
+    if (boxes.length > 50 && !confirm(`${verb} ${boxes.length} fichier(s) ?`)) return;
+    btn.disabled = true;
+    const { done, error } = await markPaths(url, boxes.map(b => b.dataset.src));
+    const ok = new Set(done);
+    for (const b of boxes) if (ok.has(b.dataset.src)) b.closest('tr').remove();
+    renameStatus.textContent = `${done.length} / ${boxes.length} mis à jour.` + (error ? ` Interrompu : ${error}` : '');
+    btn.disabled = false;
+    refreshStatus();
+  }
+
+  ignoreBtn.onclick = () => markSelection('/api/index/ignore', ignoreBtn, 'Ignorer');
+  unignoreBtn.onclick = () => markSelection('/api/index/unignore', unignoreBtn, 'Retirer de la liste');
+  refreshStatus();
 
   undoBtn.onclick = async () => {
     if (!lastApplied.length || !confirm(`Remettre ${lastApplied.length} fichier(s) à leur emplacement d'origine ?`)) return;

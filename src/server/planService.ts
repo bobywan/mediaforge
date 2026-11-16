@@ -1,0 +1,128 @@
+import path from 'node:path';
+import type { ProviderId } from '../api/provider.js';
+import type { ProviderRegistry } from '../api/registry.js';
+import type { Config } from '../config/env.js';
+import { LibraryPathError } from '../core/library.js';
+import { buildDestination } from '../core/namer.js';
+import { pathExists, resolveNewPath } from '../core/rename.js';
+import { matchFilename, type Logger, type SearchCache } from './matchService.js';
+
+/** En dessous, la proposition n'est pas cochée par défaut (et jamais validée automatiquement par l'index). */
+export const REVIEW_THRESHOLD = 0.6;
+const CONCURRENCY = 4;
+
+export type PlanStatus = 'ready' | 'review' | 'unchanged' | 'conflict' | 'no-match' | 'error' | 'ignored';
+
+export interface PlanItem {
+  source: string;
+  status: PlanStatus;
+  destination?: string;
+  message?: string;
+  match?: { provider: ProviderId; id: string; title: string; year?: number; score: number };
+}
+
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i] as T);
+      }
+    }),
+  );
+  return out;
+}
+
+/** Correspondance + destination d'un fichier, sans détection de conflit (voir `detectConflicts`). */
+async function planOne(
+  registry: ProviderRegistry,
+  config: Config,
+  source: string,
+  requested: string,
+  log: Logger,
+  cache: SearchCache,
+): Promise<{ item: PlanItem; transient: boolean }> {
+  const outcome = await matchFilename(registry, path.posix.basename(source), requested, log, cache);
+  const transient = outcome.transient === true || outcome.error?.status === 502;
+  if (outcome.error) return { item: { source, status: 'error', message: outcome.error.message }, transient };
+  const best = outcome.matches[0];
+  if (!best) return { item: { source, status: 'no-match', message: 'Aucune correspondance trouvée.' }, transient };
+
+  const { parsed } = outcome;
+  const match = {
+    provider: best.provider,
+    id: best.id,
+    title: best.title,
+    ...(best.year !== undefined ? { year: best.year } : {}),
+    score: best.score,
+  };
+  const isEpisode = best.type === 'series';
+  if (isEpisode && parsed.episodes.length === 0) {
+    return { item: { source, status: 'no-match', match, message: "Série trouvée mais aucun numéro d'épisode dans le nom." }, transient };
+  }
+  try {
+    const destination = buildDestination(isEpisode ? config.episodeFormat : config.movieFormat, {
+      kind: isEpisode ? 'episode' : 'movie',
+      title: best.title,
+      year: best.year ?? parsed.year,
+      season: parsed.season,
+      episodes: parsed.episodes,
+      episodeTitle: outcome.episodes.map((e) => e.title).filter(Boolean).join(' & ') || undefined,
+      extension: path.posix.extname(source),
+    });
+    return { item: { source, status: best.score >= REVIEW_THRESHOLD ? 'ready' : 'review', destination, match }, transient };
+  } catch (err) {
+    return { item: { source, status: 'error', match, message: (err as Error).message }, transient };
+  }
+}
+
+/** Détection des conflits, dans l'ordre : fichier déjà présent ou destination déjà prise dans ce lot. */
+async function detectConflicts(config: Config, items: PlanItem[]): Promise<void> {
+  const taken = new Set<string>();
+  for (const item of items) {
+    if (!item.destination) continue;
+    if (item.destination === item.source) {
+      item.status = 'unchanged';
+      taken.add(item.destination.toLowerCase());
+      continue;
+    }
+    const key = item.destination.toLowerCase();
+    let exists = false;
+    try {
+      exists = await pathExists(await resolveNewPath(config.mediaRoot, item.destination));
+    } catch (err) {
+      if (err instanceof LibraryPathError) {
+        item.status = 'error';
+        item.message = err.message;
+        continue;
+      }
+      throw err;
+    }
+    if (exists || taken.has(key)) {
+      item.status = 'conflict';
+      item.message = exists ? 'Un fichier existe déjà à cette destination.' : 'Même destination qu’un autre fichier du lot.';
+    } else {
+      taken.add(key);
+    }
+  }
+}
+
+/**
+ * Plan de renommage d'un lot de fichiers (chemins relatifs à MEDIA_ROOT), dans l'ordre d'entrée.
+ * `transient` : éléments dont l'échec vient d'un fournisseur (réessayer plus tard, ne pas conclure « sans correspondance »).
+ */
+export async function planFiles(
+  registry: ProviderRegistry,
+  config: Config,
+  files: string[],
+  requested: string,
+  log: Logger,
+): Promise<{ items: PlanItem[]; transient: Set<PlanItem> }> {
+  const cache: SearchCache = new Map();
+  const planned = await mapLimit(files, CONCURRENCY, (source) => planOne(registry, config, source, requested, log, cache));
+  const items = planned.map((p) => p.item);
+  await detectConflicts(config, items);
+  return { items, transient: new Set(planned.filter((p) => p.transient).map((p) => p.item)) };
+}

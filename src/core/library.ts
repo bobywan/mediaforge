@@ -8,6 +8,8 @@ export interface LibraryEntry {
   path: string;
   type: 'dir' | 'file';
   size?: number;
+  /** Date de modification (ms), pour les fichiers de `scanVideos`. */
+  mtimeMs?: number;
 }
 
 export interface LibraryListing {
@@ -155,7 +157,8 @@ export async function scanVideos(
           more = true;
           return;
         }
-        files.push({ name: d.name, path: childRel, type: 'file', size: (await stat(path.join(dir, d.name))).size });
+        const { size, mtimeMs } = await stat(path.join(dir, d.name));
+        files.push({ name: d.name, path: childRel, type: 'file', size, mtimeMs });
       }
       if (more) return;
     }

@@ -28,6 +28,13 @@ Voir `.env.example`. TMDb demande une clé v3 (`TMDB_API_KEY`) ou un jeton v4 (`
 
 `DATA_DIR` (défaut `./data`, `/data` dans Docker) contient `mediaforge.db`, le cache SQLite des appels aux fournisseurs : 30 jours pour un résultat, 24 h pour une réponse vide, erreurs jamais mises en cache. Les appels sont espacés par fournisseur (AniDB 2,5 s, OMDb 250 ms, TMDb et TVmaze 100 ms) et un `Retry-After` sur 429 est respecté (30 s max). `DELETE /api/cache` vide le cache (`{ "cleared": n }`). Monter `DATA_DIR` sur un volume pour le conserver.
 
+## Index de la bibliothèque
+
+`mediaforge.db` contient aussi un index des fichiers vidéo (chemin, taille, date, état). Un scan parcourt toute la bibliothèque, ne vérifie auprès des fournisseurs que les fichiers nouveaux ou modifiés (ou si `MOVIE_FORMAT` / `EPISODE_FORMAT` ont changé), puis classe chaque fichier : `ok` (déjà bien nommé, correspondance ≥ 0,6 : liste blanche automatique), `to_rename`, `no_match`, `conflict` ou `ignored`. Rien n'est jamais renommé automatiquement.
+
+- `SCAN_INTERVAL_MINUTES` (défaut 0 = désactivé, max 10080) : scan périodique, le premier ~10 s après le démarrage. `SCAN_BATCH` (défaut 200, 1 à 2000) : fichiers vérifiés par scan, le reste reste `pending` pour le scan suivant. Une erreur passagère d'un fournisseur laisse les fichiers `pending` (jamais `no_match`) et arrête le scan.
+- API : `POST /api/index/scan` (202 `{ started }`, un seul scan à la fois), `GET /api/index/status`, `GET /api/index/items?state=to_rename|no_match|conflict|ignored&cursor&limit`, `POST /api/index/ignore` et `/unignore` (`{ paths }`, 1 à 1000 chemins relatifs). Un fichier ignoré le reste jusqu'à sa modification. Après `POST /api/rename/apply`, les lignes des fichiers renommés sont supprimées et revues au scan suivant. Sans base (pas de cache), ces routes répondent 503.
+
 ## Scripts
 
 | Script | Rôle |

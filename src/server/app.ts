@@ -6,9 +6,12 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiCache } from '../api/cache.js';
 import { createRegistry, type ProviderRegistry } from '../api/registry.js';
 import type { Config } from '../config/env.js';
+import { Indexer } from './indexer.js';
+import { LibraryIndex } from './libraryIndex.js';
 import { registerCacheRoutes } from './routes/cache.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerLibraryRoutes } from './routes/library.js';
+import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
 import { registerMatchRoutes } from './routes/match.js';
 import { registerParseRoutes } from './routes/parse.js';
 import { registerRenameRoutes } from './routes/rename.js';
@@ -49,10 +52,21 @@ export async function buildApp({ config, registry, cache }: AppOptions): Promise
   registerParseRoutes(app);
   registerMatchRoutes(app, providers);
   registerLibraryRoutes(app, config.mediaRoot, config.maxScanDepth);
-  registerRenameRoutes(app, providers, config);
+  // L'index partage le fichier SQLite du cache : sans cache, pas d'index (routes /api/index en 503).
+  const index = cache ? new LibraryIndex(cache.db) : undefined;
+  const indexer = index ? new Indexer(index, providers, config, app.log) : undefined;
+  registerRenameRoutes(app, providers, config, index);
   registerProviderRoutes(app, providers);
   registerCacheRoutes(app, cache);
-  if (cache) app.addHook('onClose', async () => cache.close());
+  registerLibraryIndexRoutes(app, index, indexer);
+  indexer?.schedule(config.scanIntervalMinutes);
+  // Le run en cours doit finir avant la fermeture de la base.
+  if (cache) {
+    app.addHook('onClose', async () => {
+      await indexer?.stop();
+      cache.close();
+    });
+  }
 
   const publicDir = config.publicDir ?? defaultPublicDir();
   if (existsSync(publicDir)) {

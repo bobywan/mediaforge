@@ -44,19 +44,20 @@ export class ProviderRegistry {
     return (await this.searchAutoDetailed(query)).matches;
   }
 
-  /** Comme `searchAuto`, en indiquant quel fournisseur a répondu. */
+  /** Comme `searchAuto`, en indiquant quel fournisseur a répondu ; `failed` : aucun résultat et au moins une erreur. */
   async searchAutoDetailed(
     query: SearchQuery,
-  ): Promise<{ provider: ProviderId | null; matches: MediaMatch[] }> {
+  ): Promise<{ provider: ProviderId | null; matches: MediaMatch[]; failed: boolean }> {
+    let failed = false;
     for (const provider of this.forKind(query.kind)) {
       try {
         const matches = await provider.search(query);
-        if (matches.length > 0) return { provider: provider.id, matches };
+        if (matches.length > 0) return { provider: provider.id, matches, failed: false };
       } catch {
-        // Fournisseur en erreur : on passe au suivant.
+        failed = true; // fournisseur en erreur : on passe au suivant
       }
     }
-    return { provider: null, matches: [] };
+    return { provider: null, matches: [], failed };
   }
 }
 

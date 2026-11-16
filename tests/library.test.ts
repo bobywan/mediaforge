@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -72,6 +72,12 @@ describe('scanVideos', () => {
     const { files, next } = await scanVideos(root);
     expect(next).toBeNull();
     expect(files.map((f) => f.path)).toEqual(all);
+  });
+
+  it('expose size et mtimeMs de chaque fichier', async () => {
+    const { files } = await scanVideos(root, 'Films');
+    const st = await stat(path.join(root, 'Films/Heat.1995.mkv'));
+    expect(files[0]).toMatchObject({ size: 3, mtimeMs: st.mtimeMs });
   });
 
   it('pagine avec un curseur sans oubli ni doublon', async () => {

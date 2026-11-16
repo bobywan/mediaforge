@@ -22,6 +22,8 @@ Portainer → Stacks → Add stack → **Repository**
 | `TMDB_API_KEY` ou `TMDB_READ_TOKEN` | clé TMDb |
 | `TMDB_LANGUAGE` | ex. `fr-FR` |
 | `OMDB_API_KEY` | optionnel |
+| `SCAN_INTERVAL_MINUTES` | scan automatique de la bibliothèque, en minutes (défaut `0` = désactivé) |
+| `SCAN_BATCH` | fichiers vérifiés par scan (défaut `200`) |
 
 ## 4. Deploy the stack
 L'image est construite sur le NAS (premier build : quelques minutes). Vérification : `http://IP_DU_NAS:3000/api/health` renvoie `{"status":"ok"}`.

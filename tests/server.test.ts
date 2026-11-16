@@ -61,4 +61,11 @@ describe('loadConfig', () => {
     expect(loadConfig({ MAX_SCAN_DEPTH: '64' }).maxScanDepth).toBe(64);
     for (const v of ['0', '65', '2.5', 'abc']) expect(() => loadConfig({ MAX_SCAN_DEPTH: v })).toThrow(/Configuration invalide/);
   });
+
+  it('SCAN_INTERVAL_MINUTES (défaut 0, entier >= 0) et SCAN_BATCH (défaut 200, 1 à 2000)', () => {
+    expect(loadConfig({})).toMatchObject({ scanIntervalMinutes: 0, scanBatch: 200 });
+    expect(loadConfig({ SCAN_INTERVAL_MINUTES: '30', SCAN_BATCH: '2000' })).toMatchObject({ scanIntervalMinutes: 30, scanBatch: 2000 });
+    for (const v of ['-1', '1.5', 'abc', '99999']) expect(() => loadConfig({ SCAN_INTERVAL_MINUTES: v })).toThrow(/Configuration invalide/);
+    for (const v of ['0', '2001', '2.5', 'abc']) expect(() => loadConfig({ SCAN_BATCH: v })).toThrow(/Configuration invalide/);
+  });
 });

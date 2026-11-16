@@ -15,9 +15,11 @@ export interface MatchOutcome {
   matches: ScoredMatch[];
   episodes: EpisodeDetails[];
   error?: MatchError;
+  /** Présent si un fournisseur a échoué de façon probablement passagère (résultat peut-être incomplet). */
+  transient?: true;
 }
 
-type SearchResult = { provider: ProviderId | null; raw: MediaMatch[] } | { error: MatchError };
+type SearchResult = { provider: ProviderId | null; raw: MediaMatch[]; failed?: boolean } | { error: MatchError };
 
 /** Évite de relancer la même recherche pour chaque épisode d'une série. */
 export type SearchCache = Map<string, Promise<SearchResult>>;
@@ -33,8 +35,8 @@ async function search(
   log: Logger,
 ): Promise<SearchResult> {
   if (requested === 'auto') {
-    const { provider, matches } = await registry.searchAutoDetailed(query);
-    return { provider, raw: matches };
+    const { provider, matches, failed } = await registry.searchAutoDetailed(query);
+    return { provider, raw: matches, failed };
   }
   const provider = registry.get(requested as ProviderId);
   if (!provider || !provider.isConfigured()) {
@@ -76,6 +78,7 @@ export async function matchFilename(
   const matches = rankMatches(query, result.raw);
   const best = matches[0];
   const episodes: EpisodeDetails[] = [];
+  let transient = result.failed === true;
   const provider = result.provider ? registry.get(result.provider) : undefined;
   if (best && best.type === 'series' && parsed.season !== undefined && provider?.getEpisode) {
     for (const ep of parsed.episodes) {
@@ -83,9 +86,10 @@ export async function matchFilename(
         const details = await provider.getEpisode(best.id, parsed.season, ep);
         if (details) episodes.push(details);
       } catch (err) {
+        transient = true;
         log.warn({ err, episode: ep }, 'Détail d’épisode indisponible');
       }
     }
   }
-  return { parsed, provider: result.provider, matches, episodes };
+  return { parsed, provider: result.provider, matches, episodes, ...(transient ? { transient: true as const } : {}) };
 }

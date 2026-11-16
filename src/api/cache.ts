@@ -4,7 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 
 /** Cache clé/valeur persistant (SQLite). `file` peut être ':memory:' ; `now` est injectable pour les tests. */
 export class ApiCache {
-  private readonly db: DatabaseSync;
+  /** Connexion partagée avec l'index de la bibliothèque (même fichier). */
+  readonly db: DatabaseSync;
 
   constructor(
     file: string,
