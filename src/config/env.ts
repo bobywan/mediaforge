@@ -1,0 +1,57 @@
+import { z } from 'zod';
+
+/** Une variable vide dans .env équivaut à « non définie ». */
+const optionalString = z
+  .string()
+  .optional()
+  .transform((v) => v?.trim() || undefined);
+
+const schema = z.object({
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  HOST: z.string().default('0.0.0.0'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  MEDIA_ROOT: z.string().default('./media'),
+  PUBLIC_DIR: optionalString,
+  TMDB_API_KEY: optionalString,
+  TMDB_READ_TOKEN: optionalString,
+  TMDB_LANGUAGE: z.string().default('fr-FR'),
+  OMDB_API_KEY: optionalString,
+  ANIDB_CLIENT: optionalString,
+  ANIDB_CLIENT_VERSION: optionalString,
+});
+
+export interface Config {
+  port: number;
+  host: string;
+  logLevel: z.infer<typeof schema>['LOG_LEVEL'];
+  mediaRoot: string;
+  publicDir: string | undefined;
+  tmdbApiKey: string | undefined;
+  tmdbReadToken: string | undefined;
+  tmdbLanguage: string;
+  omdbApiKey: string | undefined;
+  anidbClient: string | undefined;
+  anidbClientVersion: string | undefined;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    const details = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new Error(`Configuration invalide (${details})`);
+  }
+  const e = parsed.data;
+  return {
+    port: e.PORT,
+    host: e.HOST,
+    logLevel: e.LOG_LEVEL,
+    mediaRoot: e.MEDIA_ROOT,
+    publicDir: e.PUBLIC_DIR,
+    tmdbApiKey: e.TMDB_API_KEY,
+    tmdbReadToken: e.TMDB_READ_TOKEN,
+    tmdbLanguage: e.TMDB_LANGUAGE,
+    omdbApiKey: e.OMDB_API_KEY,
+    anidbClient: e.ANIDB_CLIENT,
+    anidbClientVersion: e.ANIDB_CLIENT_VERSION,
+  };
+}

@@ -1,0 +1,53 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import fastifyStatic from '@fastify/static';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { createRegistry, type ProviderRegistry } from '../api/registry.js';
+import type { Config } from '../config/env.js';
+import { registerHealthRoutes } from './routes/health.js';
+import { registerParseRoutes } from './routes/parse.js';
+import { registerProviderRoutes } from './routes/providers.js';
+
+
+
+export interface AppOptions {
+  config: Config;
+  registry?: ProviderRegistry;
+}
+
+/** `public/` à côté de `src/` ou `dist/`. Dans un exécutable SEA (CJS), import.meta.url est absent : repli sur le dossier courant. */
+function defaultPublicDir(): string {
+  try {
+    return fileURLToPath(new URL('../../public/', import.meta.url));
+  } catch {
+    return path.join(process.cwd(), 'public');
+  }
+}
+
+export async function buildApp({ config, registry }: AppOptions): Promise<FastifyInstance> {
+  const app = Fastify({ logger: { level: config.logLevel } });
+  const providers =
+    registry ??
+    createRegistry({
+      tmdbApiKey: config.tmdbApiKey,
+      tmdbReadToken: config.tmdbReadToken,
+      tmdbLanguage: config.tmdbLanguage,
+      omdbApiKey: config.omdbApiKey,
+      anidbClient: config.anidbClient,
+      anidbClientVersion: config.anidbClientVersion,
+    });
+
+  registerHealthRoutes(app);
+  registerParseRoutes(app);
+  registerProviderRoutes(app, providers);
+
+  const publicDir = config.publicDir ?? defaultPublicDir();
+  if (existsSync(publicDir)) {
+    await app.register(fastifyStatic, { root: path.resolve(publicDir) });
+  } else {
+    app.log.warn({ publicDir }, 'Dossier public introuvable : interface web désactivée');
+  }
+
+  return app;
+}

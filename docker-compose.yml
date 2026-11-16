@@ -1,0 +1,27 @@
+# Déploiement NAS : `docker compose up -d`, ou stack Portainer à partir de ce fichier.
+# Les clés API vont dans un fichier .env (voir .env.example) ou dans les variables de la stack Portainer.
+services:
+  mediaforge:
+    build: .
+    image: mediaforge:latest
+    container_name: mediaforge
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MEDIA_ROOT: /media
+      PORT: "3000"
+    volumes:
+      # Bibliothèque à renommer : adapter le chemin côté NAS (ex. /volume1/media).
+      - "${MEDIA_PATH:-./media}:/media"
+    # Si le NAS impose des droits précis sur la bibliothèque, décommenter et adapter :
+    # user: "1000:1000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
