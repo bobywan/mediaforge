@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { createRegistry, type ProviderRegistry } from '../api/registry.js';
 import type { Config } from '../config/env.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { registerLibraryRoutes } from './routes/library.js';
 import { registerMatchRoutes } from './routes/match.js';
 import { registerParseRoutes } from './routes/parse.js';
 import { registerProviderRoutes } from './routes/providers.js';
@@ -42,6 +43,7 @@ export async function buildApp({ config, registry }: AppOptions): Promise<Fastif
   registerHealthRoutes(app);
   registerParseRoutes(app);
   registerMatchRoutes(app, providers);
+  registerLibraryRoutes(app, config.mediaRoot);
   registerProviderRoutes(app, providers);
 
   const publicDir = config.publicDir ?? defaultPublicDir();

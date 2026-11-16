@@ -20,6 +20,15 @@
     th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: .9rem; vertical-align: top; }
     th { color: var(--muted); font-weight: 600; }
     .wrap { overflow-x: auto; }
+    #lib { margin-top: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+    #lib h2 { margin: 0 0 8px; font-size: 1.05rem; }
+    #crumbs { color: var(--muted); font-size: .9rem; margin-bottom: 8px; word-break: break-all; }
+    #crumbs a, #list a { color: var(--accent); cursor: pointer; text-decoration: none; }
+    #list { max-height: 280px; overflow: auto; border-top: 1px solid var(--line); }
+    #list div { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+    #list .size { margin-left: auto; color: var(--muted); white-space: nowrap; }
+    button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
     .tag { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); font-size: .8rem; margin-right: 4px; }
   </style>
 </head>
@@ -33,6 +42,16 @@
     <span id="status" class="sub" style="margin:0"></span>
   </div>
   <div id="drop">Glisse-dépose des fichiers ici</div>
+  <section id="lib">
+    <h2>Bibliothèque (dossier monté sur le serveur)</h2>
+    <div id="crumbs"></div>
+    <div id="list"></div>
+    <div class="bar" style="margin:12px 0 0">
+      <button id="analyseSel" disabled>Analyser la sélection</button>
+      <button id="analyseDir">Analyser tout le dossier</button>
+      <span id="libStatus" class="sub" style="margin:0"></span>
+    </div>
+  </section>
   <div class="wrap">
     <table id="results" hidden>
       <thead><tr><th>Fichier</th><th>Type</th><th>Titre</th><th>Année</th><th>S/É</th><th>Qualité</th><th>Correspondance</th></tr></thead>
@@ -58,8 +77,8 @@
 
   function cell(tr, text) { const td = document.createElement('td'); td.textContent = text ?? ''; tr.append(td); return td; }
 
-  async function addFile(name) {
-    const res = await fetch('/api/match', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filename: name, provider: select.value }) });
+  async function addFile(name, filename = name) {
+    const res = await fetch('/api/match', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filename, provider: select.value }) });
     const data = await res.json();
     const p = data.parsed ?? {};
     const tr = document.createElement('tr');
@@ -83,6 +102,65 @@
     body.append(tr);
     table.hidden = false;
   }
+
+  const list = document.getElementById('list');
+  const crumbs = document.getElementById('crumbs');
+  const libStatus = document.getElementById('libStatus');
+  const analyseSel = document.getElementById('analyseSel');
+  let currentPath = '';
+  const fmt = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' Go' : (n / 1e6).toFixed(0) + ' Mo';
+
+  async function openDir(path) {
+    const res = await fetch('/api/library?path=' + encodeURIComponent(path));
+    const data = await res.json();
+    if (!res.ok) { libStatus.textContent = data.error ?? 'Erreur'; return; }
+    libStatus.textContent = '';
+    currentPath = data.path;
+    crumbs.textContent = '/media/' + data.path;
+    list.replaceChildren();
+    analyseSel.disabled = true;
+    if (data.parent !== null) {
+      const up = document.createElement('div');
+      const a = document.createElement('a'); a.textContent = '↑ Dossier parent'; a.onclick = () => openDir(data.parent);
+      up.append(a); list.append(up);
+    }
+    for (const e of data.entries) {
+      const row = document.createElement('div');
+      if (e.type === 'dir') {
+        const a = document.createElement('a'); a.textContent = '📁 ' + e.name; a.onclick = () => openDir(e.path);
+        row.append(a);
+      } else {
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.path = e.path;
+        cb.onchange = () => { analyseSel.disabled = !list.querySelector('input:checked'); };
+        const label = document.createElement('span'); label.textContent = e.name;
+        const size = document.createElement('span'); size.className = 'size'; size.textContent = fmt(e.size ?? 0);
+        row.append(cb, label, size);
+      }
+      list.append(row);
+    }
+    if (!data.entries.length) list.append(Object.assign(document.createElement('div'), { textContent: 'Dossier vide' }));
+  }
+
+  async function analyse(paths) {
+    analyseSel.disabled = true;
+    for (let i = 0; i < paths.length; i++) {
+      libStatus.textContent = `Analyse ${i + 1} / ${paths.length}…`;
+      await addFile(paths[i], paths[i].split('/').pop());
+    }
+    libStatus.textContent = `${paths.length} fichier(s) analysé(s)`;
+  }
+
+  analyseSel.onclick = () => analyse([...list.querySelectorAll('input:checked')].map(cb => cb.dataset.path));
+  document.getElementById('analyseDir').onclick = async () => {
+    libStatus.textContent = 'Recherche des vidéos…';
+    const res = await fetch('/api/library/scan?path=' + encodeURIComponent(currentPath));
+    const data = await res.json();
+    if (!res.ok) { libStatus.textContent = data.error ?? 'Erreur'; return; }
+    if (data.truncated) alert('Plus de 5000 fichiers : seuls les 5000 premiers sont analysés.');
+    if (!data.files.length) { libStatus.textContent = 'Aucune vidéo trouvée'; return; }
+    await analyse(data.files.map(f => f.path));
+  };
+  openDir('').catch(() => { libStatus.textContent = 'Bibliothèque injoignable'; });
 
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
