@@ -54,18 +54,18 @@
     <div class="bar" style="margin:12px 0 0">
       <button id="analyseSel" disabled>Analyser la sélection</button>
       <button id="analyseDir">Analyser tout le dossier</button>
-      <button id="planSel" disabled>Préparer le renommage (sélection)</button>
-      <button id="planDir">Préparer le renommage (dossier)</button>
+      <button id="planSel" disabled>Préparer le renommage</button>
       <span id="libStatus" class="sub" style="margin:0"></span>
     </div>
   </section>
   <section id="rename" hidden>
     <h2>Aperçu du renommage</h2>
-    <p class="sub" style="margin:0">Rien n'est modifié tant que tu n'as pas cliqué sur « Appliquer ». Les lignes à faible confiance ne sont pas cochées.</p>
+    <p class="sub" style="margin:0">Rien n'est modifié tant que tu n'as pas cliqué sur « Appliquer ». Rien n'est coché par défaut : coche toi-même les lignes à renommer.</p>
     <div class="wrap">
       <table><thead><tr><th></th><th>Source</th><th>Destination</th><th>État</th></tr></thead><tbody id="planBody"></tbody></table>
     </div>
     <div class="bar" style="margin:12px 0 0">
+      <button id="checkAll">Tout cocher</button>
       <button id="applyBtn">Appliquer la sélection</button>
       <button id="undoBtn" hidden>Annuler le dernier renommage</button>
       <span id="renameStatus" class="sub" style="margin:0"></span>
@@ -203,7 +203,7 @@
       const tr = document.createElement('tr');
       const tdCb = document.createElement('td');
       if (it.destination && (it.status === 'ready' || it.status === 'review')) {
-        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = it.status === 'ready';
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = false;
         cb.dataset.from = it.source; cb.dataset.to = it.destination; tdCb.append(cb);
       }
       tr.append(tdCb);
@@ -218,6 +218,8 @@
     renameBox.hidden = false;
     renameBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  document.getElementById('checkAll').onclick = () => planBody.querySelectorAll('input:not(:disabled)').forEach(b => { b.checked = true; });
 
   applyBtn.onclick = async () => {
     const boxes = [...planBody.querySelectorAll('input:checked')];
@@ -255,13 +257,6 @@
   };
 
   planSel.onclick = () => preparePlan([...list.querySelectorAll('input[data-path]:checked')].map(cb => cb.dataset.path));
-  document.getElementById('planDir').onclick = async () => {
-    libStatus.textContent = 'Recherche des vidéos…';
-    const res = await fetch('/api/library/scan?path=' + encodeURIComponent(currentPath));
-    const data = await res.json();
-    if (!res.ok) { libStatus.textContent = data.error ?? 'Erreur'; return; }
-    await preparePlan(data.files.map(f => f.path));
-  };
 
   analyseSel.onclick = () => analyse([...list.querySelectorAll('input[data-path]:checked')].map(cb => cb.dataset.path));
   document.getElementById('analyseDir').onclick = async () => {

@@ -47,7 +47,7 @@ Voir `docs/portainer.md` pour le déploiement pas à pas sur Portainer.
 
 ## Renommage
 
-L'interface propose un aperçu avant toute modification : sélectionne des fichiers (ou un dossier) dans la bibliothèque, vérifie les destinations, puis « Appliquer ». Un bouton permet d'annuler le dernier renommage.
+L'interface propose un aperçu avant toute modification : sélectionne les fichiers à la main dans la bibliothèque, vérifie les destinations, coche ceux à renommer, puis « Appliquer ». Un bouton permet d'annuler le dernier renommage.
 
 - Un fichier existant n'est jamais écrasé ; les destinations restent dans `MEDIA_ROOT`.
 - Gabarits configurables : `MOVIE_FORMAT` et `EPISODE_FORMAT` (jetons `{title}` `{year}` `{season:2}` `{episode:2}` `{episodeTitle}`).
