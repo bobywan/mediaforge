@@ -4,7 +4,7 @@ import type { Indexer } from '../indexer.js';
 import type { LibraryIndex } from '../libraryIndex.js';
 
 /** Chemin relatif à MEDIA_ROOT, sans `..`, sans segment vide ni chemin absolu (le fichier peut ne plus exister : pas de realpath). */
-const isRelPath = (p: string): boolean =>
+export const isRelPath = (p: string): boolean =>
   !p.includes('\0') && !path.isAbsolute(p) && !/^[a-zA-Z]:/.test(p) && p.split('/').every((s) => s !== '' && s !== '.' && s !== '..');
 
 const pathsBody = {

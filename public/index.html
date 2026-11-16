@@ -19,6 +19,7 @@
     table { width: 100%; border-collapse: collapse; margin-top: 24px; background: var(--card); border-radius: 8px; overflow: hidden; }
     th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: .9rem; vertical-align: top; }
     th { color: var(--muted); font-weight: 600; }
+    #results th[data-k] { cursor: pointer; user-select: none; }
     .wrap { overflow-x: auto; }
     #lib { margin-top: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
     #lib h2 { margin: 0 0 8px; font-size: 1.05rem; }
@@ -86,7 +87,7 @@
   </section>
   <div class="wrap">
     <table id="results" hidden>
-      <thead><tr><th>Fichier</th><th>Type</th><th>Titre</th><th>Année</th><th>S/É</th><th>Qualité</th><th>Correspondance</th></tr></thead>
+      <thead><tr><th data-k="path">Fichier</th><th data-k="kind">Type</th><th data-k="title">Titre</th><th data-k="year">Année</th><th>S/É</th><th data-k="quality">Qualité</th><th data-k="date">Date</th><th data-k="score">Correspondance</th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
@@ -109,30 +110,84 @@
 
   function cell(tr, text) { const td = document.createElement('td'); td.textContent = text ?? ''; tr.append(td); return td; }
 
-  async function addFile(name, filename = name) {
-    const res = await fetch('/api/match', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filename, provider: select.value }) });
-    const data = await res.json();
-    const p = data.parsed ?? {};
+  // ---- Résultats d'analyse : lignes en données, triées puis rendues par tranches ----
+  const rows = []; // {ord, path, mtimeMs, parsed, provider, matches, episodes, error}; ord = arrival order
+  let sortKey = null, sortDir = 1, shown = 0, renderTok = 0;
+  const bestScore = r => (!r.error && r.matches?.length ? r.matches[0].score : -1);
+  const SORT_VAL = {
+    path: r => r.path, kind: r => r.parsed?.kind ?? '', title: r => r.parsed?.title ?? '', year: r => r.parsed?.year ?? -1,
+    quality: r => [r.parsed?.resolution, r.parsed?.source, r.parsed?.videoCodec].filter(Boolean).join(' · '),
+    date: r => r.mtimeMs ?? -1, score: bestScore,
+  };
+
+  function rowTr(r) {
+    const p = r.parsed ?? {};
     const tr = document.createElement('tr');
-    cell(tr, name);
+    cell(tr, r.path);
     cell(tr, p.kind);
     cell(tr, p.title);
     cell(tr, p.year);
-    cell(tr, p.season != null || p.episodes?.length ? `S${p.season ?? '?'} É${p.episodes.join(',') || '—'}` : '');
+    cell(tr, p.season != null || p.episodes?.length ? `S${p.season ?? '?'} É${p.episodes?.join(',') || '—'}` : '');
     cell(tr, [p.resolution, p.source, p.videoCodec].filter(Boolean).join(' · '));
+    cell(tr, r.mtimeMs != null ? new Date(r.mtimeMs).toLocaleDateString('fr-FR') : '');
     const td = cell(tr, '');
-    if (!res.ok) {
-      td.textContent = data.error ?? 'Erreur';
-    } else if (!data.matches.length) {
+    if (r.error) {
+      td.textContent = r.error;
+    } else if (!r.matches?.length) {
       td.textContent = 'Aucune correspondance';
     } else {
-      const best = data.matches[0];
-      const ep = data.episodes?.[0];
-      td.textContent = `${best.title}${best.year ? ` (${best.year})` : ''}${ep?.title ? ` — ${ep.title}` : ''} · ${Math.round(best.score * 100)} % · ${data.provider}`;
-      if (data.matches.length > 1) td.title = data.matches.slice(0, 5).map(m => `${m.title}${m.year ? ` (${m.year})` : ''} — ${Math.round(m.score * 100)} %`).join('\n');
+      const best = r.matches[0];
+      const ep = r.episodes?.[0];
+      td.textContent = `${best.title}${best.year ? ` (${best.year})` : ''}${ep?.title ? ` — ${ep.title}` : ''} · ${Math.round(best.score * 100)} % · ${r.provider}`;
+      if (r.matches.length > 1) td.title = r.matches.slice(0, 5).map(m => `${m.title}${m.year ? ` (${m.year})` : ''} — ${Math.round(m.score * 100)} %`).join('\n');
     }
-    body.append(tr);
+    return tr;
+  }
+
+  // from = 0: full re-render in current order; from = shown: append only (valid while unsorted, rows keep arrival order).
+  // shortcut: all rows are real DOM nodes (sliced to stay responsive), no virtual scrolling; upgrade if 50k+ rows get sluggish.
+  function render(from = 0) {
+    const tok = ++renderTok;
+    let arr = rows;
+    if (sortKey) {
+      const f = SORT_VAL[sortKey];
+      arr = [...rows].sort((a, b) => {
+        const x = f(a), y = f(b);
+        return (typeof x === 'string' ? x.localeCompare(y, undefined, { numeric: true }) : x - y) * sortDir || a.ord - b.ord;
+      });
+    }
+    if (!from) body.replaceChildren();
     table.hidden = false;
+    let i = from;
+    const slice = () => {
+      if (tok !== renderTok) return;
+      for (const end = Math.min(i + 500, arr.length); i < end; i++) body.append(rowTr(arr[i]));
+      shown = i;
+      if (i < arr.length) requestAnimationFrame(slice);
+    };
+    slice();
+  }
+
+  function addRows(items) {
+    for (const it of items) rows.push({ ...it, ord: rows.length });
+    sortKey ? render() : render(shown);
+  }
+
+  for (const th of table.querySelectorAll('th[data-k]')) {
+    th.dataset.t = th.textContent;
+    th.onclick = () => {
+      sortDir = sortKey === th.dataset.k ? -sortDir : 1;
+      sortKey = th.dataset.k;
+      for (const h of table.querySelectorAll('th[data-k]')) h.textContent = h.dataset.t + (h === th ? (sortDir > 0 ? ' ▲' : ' ▼') : '');
+      render();
+    };
+  }
+
+  // Dropped files stay client-side: same row shape as server items.
+  async function addFile(f) {
+    const res = await fetch('/api/match', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filename: f.name, provider: select.value }) });
+    const data = await res.json();
+    addRows([{ path: f.name, mtimeMs: f.lastModified, parsed: data.parsed ?? null, provider: data.provider ?? null, matches: data.matches ?? [], episodes: data.episodes ?? [], error: res.ok ? null : (data.error ?? 'Erreur') }]);
   }
 
   const list = document.getElementById('list');
@@ -173,30 +228,50 @@
     if (!data.entries.length) list.append(Object.assign(document.createElement('div'), { textContent: 'Dossier vide' }));
   }
 
-  async function analyse(paths) {
-    analyseSel.disabled = true;
-    stopAnalyse = false;
-    stopBtn.hidden = false;
-    let i = 0;
-    for (; i < paths.length && !stopAnalyse; i++) {
-      libStatus.textContent = `Analyse ${i + 1} / ${paths.length}…`;
-      const name = paths[i].split('/').pop();
-      try { await addFile(paths[i], name); } catch (e) {
-        const tr = document.createElement('tr');
-        cell(tr, name);
-        for (let c = 0; c < 5; c++) cell(tr, '');
-        cell(tr, `Erreur : ${e.message}`);
-        body.append(tr);
-        table.hidden = false;
-      }
-    }
-    stopBtn.hidden = true;
-    libStatus.textContent = stopAnalyse ? `Analyse arrêtée (${i} / ${paths.length})` : `${paths.length} fichier(s) analysé(s)`;
+  // ---- Analyse côté serveur : le job continue onglet fermé, on ne fait que le suivre ----
+  const stopBtn = document.getElementById('stopBtn');
+  let pollTimer = 0, polling = false, after = 0, userStarted = false;
+
+  async function poll() {
+    clearTimeout(pollTimer);
+    if (polling) return; // one poller at a time
+    polling = true;
+    let s = null;
+    try {
+      do {
+        const { res, data } = await getJson('/api/analysis?after=' + after);
+        if (!res.ok) { libStatus.textContent = data.error ?? data.message ?? 'Erreur'; s = null; break; }
+        s = data;
+        after = s.nextSeq;
+        if (s.items.length) addRows(s.items);
+        else if (s.running) table.hidden = false;
+        stopBtn.hidden = !s.running;
+        libStatus.textContent = s.error ? `Erreur : ${s.error}`
+          : s.scanning ? 'Recherche des vidéos…'
+          : s.running ? `Analyse ${s.done} / ${s.total}…`
+          : s.stopped ? `Analyse arrêtée (${s.done} / ${s.total})`
+          : s.total ? `${s.total} fichier(s) analysé(s)`
+          : userStarted ? 'Aucune vidéo trouvée' : '';
+        if (!s.running) analyseSel.disabled = !list.querySelector('input[data-path]:checked');
+      } while (s.items.length >= 5000); // full page: more waiting
+    } catch { libStatus.textContent = 'Erreur réseau'; s = { running: true }; } // keep retrying while a job may be running
+    polling = false;
+    if (s?.running) pollTimer = setTimeout(poll, 2000);
   }
 
-  let stopAnalyse = false;
-  const stopBtn = document.getElementById('stopBtn');
-  stopBtn.onclick = () => { stopAnalyse = true; };
+  async function startAnalysis(payload) {
+    userStarted = true;
+    analyseSel.disabled = true;
+    try { await postJson('/api/analysis', { ...payload, provider: select.value }); } catch (e) { libStatus.textContent = e.message; return; }
+    rows.length = 0; after = 0; shown = 0; render(); // follow the (new or already running) job from its first item
+    stopBtn.hidden = false;
+    poll();
+  }
+
+  stopBtn.onclick = async () => {
+    try { await postJson('/api/analysis/stop', {}); } catch (e) { libStatus.textContent = e.message; return; }
+    poll();
+  };
 
   const planSel = document.getElementById('planSel');
   const planBody = document.getElementById('planBody');
@@ -419,22 +494,9 @@
 
   planSel.onclick = () => preparePlan([...list.querySelectorAll('input[data-path]:checked')].map(cb => cb.dataset.path));
 
-  analyseSel.onclick = () => analyse([...list.querySelectorAll('input[data-path]:checked')].map(cb => cb.dataset.path));
-  document.getElementById('analyseDir').onclick = async () => {
-    const paths = [];
-    let cursor = null;
-    do {
-      libStatus.textContent = `Recherche des vidéos… ${paths.length} trouvée(s)`;
-      const q = `path=${encodeURIComponent(currentPath)}&limit=1000` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
-      let res, data;
-      try { res = await fetch('/api/library/scan?' + q); data = await res.json(); } catch { libStatus.textContent = 'Erreur réseau'; return; }
-      if (!res.ok) { libStatus.textContent = data.error ?? 'Erreur'; return; }
-      paths.push(...data.files.map(f => f.path));
-      cursor = data.next;
-    } while (cursor);
-    if (!paths.length) { libStatus.textContent = 'Aucune vidéo trouvée'; return; }
-    await analyse(paths);
-  };
+  analyseSel.onclick = () => startAnalysis({ paths: [...list.querySelectorAll('input[data-path]:checked')].map(cb => cb.dataset.path) });
+  document.getElementById('analyseDir').onclick = () => startAnalysis({ dir: currentPath });
+  poll(); // page load: re-display the server job (results so far) and keep following it if still running
   openDir('').catch(() => { libStatus.textContent = 'Bibliothèque injoignable'; });
 
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
@@ -442,7 +504,7 @@
   drop.addEventListener('drop', async e => {
     e.preventDefault();
     drop.classList.remove('over');
-    for (const f of e.dataTransfer.files) await addFile(f.name);
+    for (const f of e.dataTransfer.files) await addFile(f);
   });
 </script>
 </body>

@@ -3,7 +3,7 @@ import type { ProviderId } from '../../api/provider.js';
 import type { ProviderRegistry } from '../../api/registry.js';
 import { matchFilename } from '../matchService.js';
 
-const PROVIDER_IDS: ProviderId[] = ['tmdb', 'tvmaze', 'anidb', 'omdb'];
+export const PROVIDER_IDS: ProviderId[] = ['tmdb', 'tvmaze', 'anidb', 'omdb'];
 
 interface MatchBody {
   filename: string;

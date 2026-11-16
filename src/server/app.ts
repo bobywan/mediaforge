@@ -6,7 +6,9 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiCache } from '../api/cache.js';
 import { createRegistry, type ProviderRegistry } from '../api/registry.js';
 import type { Config } from '../config/env.js';
+import { AnalysisJob } from './analysisJob.js';
 import { Indexer } from './indexer.js';
+import { registerAnalysisRoutes } from './routes/analysis.js';
 import { LibraryIndex } from './libraryIndex.js';
 import { registerCacheRoutes } from './routes/cache.js';
 import { registerHealthRoutes } from './routes/health.js';
@@ -62,13 +64,13 @@ export async function buildApp({ config, registry, cache }: AppOptions): Promise
   registerCacheRoutes(app, cache);
   registerLibraryIndexRoutes(app, index, indexer);
   indexer?.schedule(config.scanIntervalMinutes);
-  // Le run en cours doit finir avant la fermeture de la base.
-  if (cache) {
-    app.addHook('onClose', async () => {
-      await indexer?.stop();
-      cache.close();
-    });
-  }
+  const analysis = new AnalysisJob(providers, config, app.log);
+  registerAnalysisRoutes(app, analysis, config.mediaRoot);
+  // Les runs en cours doivent finir avant la fermeture de la base.
+  app.addHook('onClose', async () => {
+    await Promise.all([indexer?.stop(), analysis.shutdown()]);
+    cache?.close();
+  });
 
   const publicDir = config.publicDir ?? defaultPublicDir();
   if (existsSync(publicDir)) {
