@@ -1,0 +1,15 @@
+node_modules
+dist
+bin
+coverage
+logs
+*.log
+.env
+.env.*
+!.env.example
+.git
+.github
+.DS_Store
+._*
+sea-prep.blob
+sea-config.json

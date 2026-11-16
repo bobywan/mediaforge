@@ -1,0 +1,56 @@
+# MediaForge
+
+Application **personnelle et non commerciale** de renommage et d'organisation de fichiers multimédias (films, séries, mangas). Elle remplace FileBot pour mon usage.
+
+## Fonctionnalités visées
+
+- Analyse des noms de fichiers : titre, année, saison/épisode (`S01E02`, `1x02`), tags de qualité et de release.
+- Recherche de métadonnées via **TMDb** et **TVmaze** (clients réels), avec des adaptateurs pour **AniDB** et **OMDb** (stubs pour l'instant).
+- API + interface web : glisser-déposer des fichiers, mode automatique ou choix du fournisseur de métadonnées.
+- Déploiement sur NAS via Docker / Portainer, ou exécutable local (Node SEA).
+
+## Stack
+
+TypeScript (ESM), Node.js 24+, Fastify, Vitest, `tsx` pour le développement.
+
+## Démarrage
+
+```bash
+cp .env.example .env   # puis renseigner les clés API
+npm install
+npm run dev            # serveur en mode watch sur http://localhost:3000
+npm test
+```
+
+## Variables d'environnement
+
+Voir `.env.example`. TMDb demande une clé v3 (`TMDB_API_KEY`) ou un jeton v4 (`TMDB_READ_TOKEN`). TVmaze n'a pas besoin de clé. Ne jamais commiter `.env`.
+
+## Scripts
+
+| Script | Rôle |
+| --- | --- |
+| `npm run dev` | Serveur en mode watch |
+| `npm run build` / `npm start` | Compilation vers `dist/` et lancement |
+| `npm run typecheck` | Vérification des types |
+| `npm test` | Tests Vitest |
+| `npm run package:sea` | Exécutable local (Node SEA) |
+| `npm run docker:build` | Image Docker |
+
+## Docker / Portainer
+
+```bash
+docker compose up -d
+```
+
+Dans Portainer, créer une stack à partir de `docker-compose.yml` et monter la bibliothèque sur `/media`.
+
+## Structure
+
+```
+src/core/     parsing des noms de fichiers
+src/api/      clients de métadonnées (TMDb, TVmaze, AniDB, OMDb)
+src/server/   serveur Fastify
+src/utils/    utilitaires (HTTP, logs)
+tests/        tests Vitest
+```

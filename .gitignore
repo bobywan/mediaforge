@@ -1,0 +1,31 @@
+# Dépendances
+node_modules/
+
+# Builds et exécutables
+dist/
+build/
+bin/
+sea-prep.blob
+sea-config.json
+*.tsbuildinfo
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Tests
+coverage/
+
+# Système / éditeurs
+.DS_Store
+._*
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
