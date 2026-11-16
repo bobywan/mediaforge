@@ -28,8 +28,10 @@ services:
       MOVIE_FORMAT: "${MOVIE_FORMAT:-}"
       EPISODE_FORMAT: "${EPISODE_FORMAT:-}"
     volumes:
-      # Bibliothèque à renommer : adapter le chemin côté NAS (ex. /volume1/media).
-      - "${MEDIA_PATH:-./media}:/media"
+      # Seuls ces dossiers sont visibles par l'appli. MEDIA_PATH = dossier parent côté NAS (ex. /volume1/media).
+      - "${MEDIA_PATH:-./media}/Films:/media/Films"
+      - "${MEDIA_PATH:-./media}/Series:/media/Series"
+      - "${MEDIA_PATH:-./media}/Download:/media/Download"
       # Cache des fournisseurs (SQLite) : persiste entre les redémarrages.
       - "${DATA_PATH:-./data}:/data"
     # Si le NAS impose des droits précis sur la bibliothèque, décommenter et adapter :
