@@ -43,7 +43,7 @@ Voir `.env.example`. TMDb demande une clé v3 (`TMDB_API_KEY`) ou un jeton v4 (`
 docker compose up -d
 ```
 
-Dans Portainer, créer une stack à partir de `docker-compose.yml` et monter la bibliothèque sur `/media`.
+Voir `docs/portainer.md` pour le déploiement pas à pas sur Portainer.
 
 ## Structure
 

@@ -1,0 +1,31 @@
+# Déploiement sur Portainer
+
+Le dépôt GitHub est privé : Portainer a besoin d'un jeton d'accès pour le cloner.
+
+## 1. Jeton GitHub (lecture seule)
+GitHub → Settings → Developer settings → Fine-grained tokens → nouveau jeton limité au dépôt `bobywan/mediaforge`, permission **Contents: Read-only**.
+
+## 2. Créer la stack
+Portainer → Stacks → Add stack → **Repository**
+- Repository URL : `https://github.com/bobywan/mediaforge`
+- Reference : `refs/heads/main`
+- Compose path : `docker-compose.yml`
+- Authentication : activer, utilisateur `bobywan`, mot de passe = le jeton
+- (optionnel) GitOps updates : mise à jour automatique ou par webhook
+
+## 3. Variables d'environnement de la stack
+| Variable | Valeur |
+|---|---|
+| `MEDIA_PATH` | chemin NAS de la bibliothèque, ex. `/volume1/media` |
+| `PORT` | port exposé, ex. `3000` |
+| `TMDB_API_KEY` ou `TMDB_READ_TOKEN` | clé TMDb |
+| `TMDB_LANGUAGE` | ex. `fr-FR` |
+| `OMDB_API_KEY` | optionnel |
+
+## 4. Deploy the stack
+L'image est construite sur le NAS (premier build : quelques minutes). Vérification : `http://IP_DU_NAS:3000/api/health` renvoie `{"status":"ok"}`.
+
+## Remarques
+- Droits sur la bibliothèque : si besoin, décommenter `user: "UID:GID"` dans `docker-compose.yml`.
+- Pas d'authentification dans l'application : ne pas l'exposer sur Internet (réseau local ou VPN uniquement).
+- Mise à jour : « Pull and redeploy » dans la stack.

@@ -14,6 +14,11 @@ services:
     environment:
       MEDIA_ROOT: /media
       PORT: "3000"
+      # Portainer n'injecte pas ses variables de stack dans le conteneur sans ce passage explicite.
+      TMDB_API_KEY: "${TMDB_API_KEY:-}"
+      TMDB_READ_TOKEN: "${TMDB_READ_TOKEN:-}"
+      TMDB_LANGUAGE: "${TMDB_LANGUAGE:-fr-FR}"
+      OMDB_API_KEY: "${OMDB_API_KEY:-}"
     volumes:
       # Bibliothèque à renommer : adapter le chemin côté NAS (ex. /volume1/media).
       - "${MEDIA_PATH:-./media}:/media"
