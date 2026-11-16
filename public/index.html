@@ -55,7 +55,8 @@
       <button id="analyseSel" disabled>Analyser la sélection</button>
       <button id="analyseDir">Analyser tout le dossier</button>
       <button id="planSel" disabled>Préparer le renommage</button>
-      <span id="libStatus" class="sub" style="margin:0"></span>
+      <button id="stopBtn" hidden>Arrêter l'analyse</button>
+      <span id="libStatus"class="sub" style="margin:0"></span>
     </div>
   </section>
   <section id="rename" hidden>
@@ -162,12 +163,28 @@
 
   async function analyse(paths) {
     analyseSel.disabled = true;
-    for (let i = 0; i < paths.length; i++) {
+    stopAnalyse = false;
+    stopBtn.hidden = false;
+    let i = 0;
+    for (; i < paths.length && !stopAnalyse; i++) {
       libStatus.textContent = `Analyse ${i + 1} / ${paths.length}…`;
-      await addFile(paths[i], paths[i].split('/').pop());
+      const name = paths[i].split('/').pop();
+      try { await addFile(paths[i], name); } catch (e) {
+        const tr = document.createElement('tr');
+        cell(tr, name);
+        for (let c = 0; c < 5; c++) cell(tr, '');
+        cell(tr, `Erreur : ${e.message}`);
+        body.append(tr);
+        table.hidden = false;
+      }
     }
-    libStatus.textContent = `${paths.length} fichier(s) analysé(s)`;
+    stopBtn.hidden = true;
+    libStatus.textContent = stopAnalyse ? `Analyse arrêtée (${i} / ${paths.length})` : `${paths.length} fichier(s) analysé(s)`;
   }
+
+  let stopAnalyse = false;
+  const stopBtn = document.getElementById('stopBtn');
+  stopBtn.onclick = () => { stopAnalyse = true; };
 
   const planSel = document.getElementById('planSel');
   const planBody = document.getElementById('planBody');
@@ -185,38 +202,63 @@
     return data;
   }
 
-  async function preparePlan(paths) {
-    if (!paths.length) { libStatus.textContent = 'Aucune vidéo trouvée'; return; }
-    if (paths.length > 500) { alert('Plus de 500 fichiers : seuls les 500 premiers sont préparés.'); paths = paths.slice(0, 500); }
-    libStatus.textContent = `Préparation du renommage (${paths.length} fichier(s))…`;
+  const PLAN_BATCH = 200, APPLY_BATCH = 500;
+
+  // Sequential batches; on a failed batch returns what was done so far plus the error.
+  async function applyBatched(operations) {
+    const results = [];
     try {
-      const { items } = await postJson('/api/rename/plan', { files: paths, provider: select.value });
-      renderPlan(items);
-      libStatus.textContent = '';
-    } catch (e) { libStatus.textContent = e.message; }
+      for (let i = 0; i < operations.length; i += APPLY_BATCH) {
+        renameStatus.textContent = `Renommage (${i} / ${operations.length})…`;
+        results.push(...(await postJson('/api/rename/apply', { operations: operations.slice(i, i + APPLY_BATCH) })).results);
+      }
+    } catch (e) { return { results, error: e.message }; }
+    return { results, error: '' };
   }
 
+  async function preparePlan(paths) {
+    if (!paths.length) { libStatus.textContent = 'Aucune vidéo trouvée'; return; }
+    const items = [];
+    let error = '';
+    try {
+      for (let i = 0; i < paths.length; i += PLAN_BATCH) {
+        libStatus.textContent = `Préparation du renommage (${i} / ${paths.length})…`;
+        items.push(...(await postJson('/api/rename/plan', { files: paths.slice(i, i + PLAN_BATCH), provider: select.value })).items);
+      }
+    } catch (e) { error = e.message; }
+    if (items.length) renderPlan(items);
+    libStatus.textContent = error ? `${error} (${items.length} / ${paths.length} préparé(s))` : '';
+  }
+
+  // shortcut: one table row per item, rendered in slices; no virtual scrolling, upgrade if 50k+ rows get sluggish.
   function renderPlan(items) {
     planBody.replaceChildren();
     renameStatus.textContent = '';
-    for (const it of items) {
-      const tr = document.createElement('tr');
-      const tdCb = document.createElement('td');
-      if (it.destination && (it.status === 'ready' || it.status === 'review')) {
-        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = false;
-        cb.dataset.from = it.source; cb.dataset.to = it.destination; tdCb.append(cb);
-      }
-      tr.append(tdCb);
-      cell(tr, it.source);
-      const d = cell(tr, it.destination ?? ''); d.className = 'dest';
-      const st = cell(tr, '');
-      st.className = 'st-' + it.status;
-      const conf = it.match ? ` · ${it.match.title}${it.match.year ? ` (${it.match.year})` : ''} ${Math.round(it.match.score * 100)} %` : '';
-      st.textContent = (LABELS[it.status] ?? it.status) + conf + (it.message ? ' — ' + it.message : '');
-      planBody.append(tr);
-    }
     renameBox.hidden = false;
     renameBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    let i = 0;
+    const slice = () => {
+      for (const end = Math.min(i + 500, items.length); i < end; i++) planBody.append(planRow(items[i]));
+      if (i < items.length) requestAnimationFrame(slice);
+    };
+    slice();
+  }
+
+  function planRow(it) {
+    const tr = document.createElement('tr');
+    const tdCb = document.createElement('td');
+    if (it.destination && (it.status === 'ready' || it.status === 'review')) {
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = false;
+      cb.dataset.from = it.source; cb.dataset.to = it.destination; tdCb.append(cb);
+    }
+    tr.append(tdCb);
+    cell(tr, it.source);
+    const d = cell(tr, it.destination ?? ''); d.className = 'dest';
+    const st = cell(tr, '');
+    st.className = 'st-' + it.status;
+    const conf = it.match ? ` · ${it.match.title}${it.match.year ? ` (${it.match.year})` : ''} ${Math.round(it.match.score * 100)} %` : '';
+    st.textContent = (LABELS[it.status] ?? it.status) + conf + (it.message ? ' — ' + it.message : '');
+    return tr;
   }
 
   document.getElementById('checkAll').onclick = () => planBody.querySelectorAll('input:not(:disabled)').forEach(b => { b.checked = true; });
@@ -227,10 +269,11 @@
     if (!confirm(`Renommer / déplacer ${boxes.length} fichier(s) dans la bibliothèque ?`)) return;
     applyBtn.disabled = true;
     try {
-      const { results } = await postJson('/api/rename/apply', { operations: boxes.map(b => ({ from: b.dataset.from, to: b.dataset.to })) });
+      const { results, error } = await applyBatched(boxes.map(b => ({ from: b.dataset.from, to: b.dataset.to })));
       const byFrom = new Map(results.map(r => [r.from, r]));
       for (const b of boxes) {
         const r = byFrom.get(b.dataset.from);
+        if (!r) continue; // batch never sent after an error: stays checked
         const tr = b.closest('tr');
         const st = tr.lastElementChild;
         st.className = r.status === 'renamed' ? 'st-done' : 'st-error';
@@ -239,7 +282,7 @@
       }
       lastApplied = results.filter(r => r.status === 'renamed').map(r => ({ from: r.to, to: r.from })).reverse();
       undoBtn.hidden = !lastApplied.length;
-      renameStatus.textContent = `${lastApplied.length} / ${results.length} renommé(s).`;
+      renameStatus.textContent = `${lastApplied.length} / ${results.length} renommé(s).` + (error ? ` Interrompu : ${error}` : '');
       await openDir(currentPath);
     } catch (e) { renameStatus.textContent = e.message; }
     applyBtn.disabled = false;
@@ -248,10 +291,12 @@
   undoBtn.onclick = async () => {
     if (!lastApplied.length || !confirm(`Remettre ${lastApplied.length} fichier(s) à leur emplacement d'origine ?`)) return;
     try {
-      const { results } = await postJson('/api/rename/apply', { operations: lastApplied });
-      const failed = results.filter(r => r.status === 'error');
-      renameStatus.textContent = failed.length ? `Annulation partielle : ${failed.length} échec(s) — ${failed[0].error}` : 'Renommage annulé.';
-      lastApplied = failed; undoBtn.hidden = !failed.length;
+      const { results, error } = await applyBatched(lastApplied);
+      const done = new Set(results.filter(r => r.status !== 'error').map(r => r.from));
+      const left = lastApplied.filter(op => !done.has(op.from)); // failed + never sent
+      const first = results.find(r => r.status === 'error');
+      renameStatus.textContent = left.length ? `Annulation partielle : ${left.length} restant(s) — ${error || first?.error}` : 'Renommage annulé.';
+      lastApplied = left; undoBtn.hidden = !left.length;
       await openDir(currentPath);
     } catch (e) { renameStatus.textContent = e.message; }
   };
@@ -260,13 +305,19 @@
 
   analyseSel.onclick = () => analyse([...list.querySelectorAll('input[data-path]:checked')].map(cb => cb.dataset.path));
   document.getElementById('analyseDir').onclick = async () => {
-    libStatus.textContent = 'Recherche des vidéos…';
-    const res = await fetch('/api/library/scan?path=' + encodeURIComponent(currentPath));
-    const data = await res.json();
-    if (!res.ok) { libStatus.textContent = data.error ?? 'Erreur'; return; }
-    if (data.truncated) alert('Plus de 5000 fichiers : seuls les 5000 premiers sont analysés.');
-    if (!data.files.length) { libStatus.textContent = 'Aucune vidéo trouvée'; return; }
-    await analyse(data.files.map(f => f.path));
+    const paths = [];
+    let cursor = null;
+    do {
+      libStatus.textContent = `Recherche des vidéos… ${paths.length} trouvée(s)`;
+      const q = `path=${encodeURIComponent(currentPath)}&limit=1000` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
+      let res, data;
+      try { res = await fetch('/api/library/scan?' + q); data = await res.json(); } catch { libStatus.textContent = 'Erreur réseau'; return; }
+      if (!res.ok) { libStatus.textContent = data.error ?? 'Erreur'; return; }
+      paths.push(...data.files.map(f => f.path));
+      cursor = data.next;
+    } while (cursor);
+    if (!paths.length) { libStatus.textContent = 'Aucune vidéo trouvée'; return; }
+    await analyse(paths);
   };
   openDir('').catch(() => { libStatus.textContent = 'Bibliothèque injoignable'; });
 

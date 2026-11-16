@@ -3,8 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
+import type { ApiCache } from '../api/cache.js';
 import { createRegistry, type ProviderRegistry } from '../api/registry.js';
 import type { Config } from '../config/env.js';
+import { registerCacheRoutes } from './routes/cache.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerLibraryRoutes } from './routes/library.js';
 import { registerMatchRoutes } from './routes/match.js';
@@ -17,6 +19,8 @@ import { registerProviderRoutes } from './routes/providers.js';
 export interface AppOptions {
   config: Config;
   registry?: ProviderRegistry;
+  /** Cache persistant des fournisseurs ; sans lui, rien n'est écrit sur disque. */
+  cache?: ApiCache;
 }
 
 /** `public/` à côté de `src/` ou `dist/`. Dans un exécutable SEA (CJS), import.meta.url est absent : repli sur le dossier courant. */
@@ -28,7 +32,7 @@ function defaultPublicDir(): string {
   }
 }
 
-export async function buildApp({ config, registry }: AppOptions): Promise<FastifyInstance> {
+export async function buildApp({ config, registry, cache }: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: { level: config.logLevel } });
   const providers =
     registry ??
@@ -39,14 +43,16 @@ export async function buildApp({ config, registry }: AppOptions): Promise<Fastif
       omdbApiKey: config.omdbApiKey,
       anidbClient: config.anidbClient,
       anidbClientVersion: config.anidbClientVersion,
-    });
+    }, cache);
 
   registerHealthRoutes(app);
   registerParseRoutes(app);
   registerMatchRoutes(app, providers);
-  registerLibraryRoutes(app, config.mediaRoot);
+  registerLibraryRoutes(app, config.mediaRoot, config.maxScanDepth);
   registerRenameRoutes(app, providers, config);
   registerProviderRoutes(app, providers);
+  registerCacheRoutes(app, cache);
+  if (cache) app.addHook('onClose', async () => cache.close());
 
   const publicDir = config.publicDir ?? defaultPublicDir();
   if (existsSync(publicDir)) {

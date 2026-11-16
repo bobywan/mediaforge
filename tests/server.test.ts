@@ -55,4 +55,10 @@ describe('loadConfig', () => {
   it('rejette un port invalide', () => {
     expect(() => loadConfig({ PORT: 'abc' })).toThrow(/Configuration invalide/);
   });
+
+  it('MAX_SCAN_DEPTH : défaut 20, entier de 1 à 64', () => {
+    expect(loadConfig({}).maxScanDepth).toBe(20);
+    expect(loadConfig({ MAX_SCAN_DEPTH: '64' }).maxScanDepth).toBe(64);
+    for (const v of ['0', '65', '2.5', 'abc']) expect(() => loadConfig({ MAX_SCAN_DEPTH: v })).toThrow(/Configuration invalide/);
+  });
 });

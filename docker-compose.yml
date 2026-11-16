@@ -13,6 +13,7 @@ services:
         required: false
     environment:
       MEDIA_ROOT: /media
+      DATA_DIR: /data
       PORT: "3000"
       # Portainer n'injecte pas ses variables de stack dans le conteneur sans ce passage explicite.
       TMDB_API_KEY: "${TMDB_API_KEY:-}"
@@ -24,6 +25,8 @@ services:
     volumes:
       # Bibliothèque à renommer : adapter le chemin côté NAS (ex. /volume1/media).
       - "${MEDIA_PATH:-./media}:/media"
+      # Cache des fournisseurs (SQLite) : persiste entre les redémarrages.
+      - "${DATA_PATH:-./data}:/data"
     # Si le NAS impose des droits précis sur la bibliothèque, décommenter et adapter :
     # user: "1000:1000"
     healthcheck:

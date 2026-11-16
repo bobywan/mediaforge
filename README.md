@@ -26,6 +26,8 @@ npm test
 
 Voir `.env.example`. TMDb demande une clé v3 (`TMDB_API_KEY`) ou un jeton v4 (`TMDB_READ_TOKEN`). TVmaze n'a pas besoin de clé. Ne jamais commiter `.env`.
 
+`DATA_DIR` (défaut `./data`, `/data` dans Docker) contient `mediaforge.db`, le cache SQLite des appels aux fournisseurs : 30 jours pour un résultat, 24 h pour une réponse vide, erreurs jamais mises en cache. Les appels sont espacés par fournisseur (AniDB 2,5 s, OMDb 250 ms, TMDb et TVmaze 100 ms) et un `Retry-After` sur 429 est respecté (30 s max). `DELETE /api/cache` vide le cache (`{ "cleared": n }`). Monter `DATA_DIR` sur un volume pour le conserver.
+
 ## Scripts
 
 | Script | Rôle |
@@ -53,6 +55,7 @@ L'interface propose un aperçu avant toute modification : sélectionne les fichi
 - Gabarits configurables : `MOVIE_FORMAT` et `EPISODE_FORMAT` (jetons `{title}` `{year}` `{season:2}` `{episode:2}` `{episodeTitle}`).
   Par défaut : `Films/{title} ({year})` et `Series/{title}/{title} - {season}x{episode:2} - {episodeTitle}`, soit `Films/Abominable (2019).mkv` et `Series/Arcane/Arcane - 1x01 - Titre.mkv`.
   `MEDIA_ROOT` doit donc être le dossier parent qui contient `Films` et `Series`.
+- Le scan de la bibliothèque est paginé (`GET /api/library/scan?path=&cursor=&limit=`, 1000 fichiers par page par défaut, 5000 max) : il n'y a plus de limite globale. `MAX_SCAN_DEPTH` (défaut 20, de 1 à 64) borne la profondeur des sous-dossiers parcourus.
 - L'application n'a pas d'authentification : à garder sur le réseau local ou derrière un VPN.
 
 ## Structure
@@ -61,6 +64,6 @@ L'interface propose un aperçu avant toute modification : sélectionne les fichi
 src/core/     parsing des noms de fichiers
 src/api/      clients de métadonnées (TMDb, TVmaze, AniDB, OMDb)
 src/server/   serveur Fastify
-src/utils/    utilitaires (HTTP, logs)
+src/utils/    utilitaires (HTTP, limiteur de débit, logs)
 tests/        tests Vitest
 ```

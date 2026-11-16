@@ -1,5 +1,6 @@
 import type { MediaKind } from '../core/types.js';
 import { HttpError, fetchJson } from '../utils/http.js';
+import type { Limiter } from '../utils/rateLimit.js';
 import {
   yearOf,
   type EpisodeDetails,
@@ -11,6 +12,7 @@ import {
 export interface TvmazeOptions {
   baseUrl?: string;
   fetch?: typeof fetch;
+  limiter?: Limiter;
 }
 
 interface TvmazeShow {
@@ -84,6 +86,7 @@ export class TvmazeProvider implements MetadataProvider {
   }
 
   private fetch<T>(url: string): Promise<T> {
-    return fetchJson<T>(url, this.options.fetch ? { fetch: this.options.fetch } : {});
+    const { fetch, limiter } = this.options;
+    return fetchJson<T>(url, { ...(fetch && { fetch }), ...(limiter && { limiter }) });
   }
 }

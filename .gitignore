@@ -9,6 +9,9 @@ sea-prep.blob
 sea-config.json
 *.tsbuildinfo
 
+# Données locales (cache SQLite)
+data/
+
 # Secrets
 .env
 .env.*

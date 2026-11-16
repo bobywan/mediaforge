@@ -1,4 +1,5 @@
 import { HttpError, fetchJson } from '../utils/http.js';
+import type { Limiter } from '../utils/rateLimit.js';
 import {
   ProviderNotConfiguredError,
   yearOf,
@@ -16,6 +17,7 @@ export interface TmdbOptions {
   language?: string | undefined;
   baseUrl?: string;
   fetch?: typeof fetch;
+  limiter?: Limiter;
 }
 
 interface TmdbResult {
@@ -120,7 +122,7 @@ export class TmdbProvider implements MetadataProvider {
     if (readToken) headers.authorization = `Bearer ${readToken}`;
     else if (apiKey) url.searchParams.set('api_key', apiKey);
 
-    const fetchOptions = this.options.fetch ? { headers, fetch: this.options.fetch } : { headers };
-    return fetchJson<T>(url.toString(), fetchOptions);
+    const { fetch, limiter } = this.options;
+    return fetchJson<T>(url.toString(), { headers, ...(fetch && { fetch }), ...(limiter && { limiter }) });
   }
 }

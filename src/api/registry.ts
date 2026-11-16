@@ -1,5 +1,8 @@
 import type { MediaKind } from '../core/types.js';
+import { createLimiter, MIN_INTERVAL_MS } from '../utils/rateLimit.js';
 import { AnidbProvider } from './anidb.js';
+import type { ApiCache } from './cache.js';
+import { CachedProvider } from './cached.js';
 import { OmdbProvider } from './omdb.js';
 import type { MediaMatch, MetadataProvider, ProviderId, SearchQuery } from './provider.js';
 import { TmdbProvider } from './tmdb.js';
@@ -57,15 +60,23 @@ export class ProviderRegistry {
   }
 }
 
-export function createRegistry(config: RegistryConfig = {}): ProviderRegistry {
-  return new ProviderRegistry([
+/** Sans `cache`, les fournisseurs ne sont pas enveloppés (tests, usage sans disque). */
+export function createRegistry(config: RegistryConfig = {}, cache?: ApiCache): ProviderRegistry {
+  const limiter = (id: ProviderId) => createLimiter(MIN_INTERVAL_MS[id]);
+  const providers: MetadataProvider[] = [
     new TmdbProvider({
       apiKey: config.tmdbApiKey,
       readToken: config.tmdbReadToken,
       language: config.tmdbLanguage,
+      limiter: limiter('tmdb'),
     }),
-    new TvmazeProvider(),
+    new TvmazeProvider({ limiter: limiter('tvmaze') }),
     new AnidbProvider({ client: config.anidbClient, clientVersion: config.anidbClientVersion }),
     new OmdbProvider({ apiKey: config.omdbApiKey }),
-  ]);
+  ];
+  return new ProviderRegistry(
+    cache
+      ? providers.map((p) => new CachedProvider(p, cache, p.id === 'tmdb' ? config.tmdbLanguage : ''))
+      : providers,
+  );
 }

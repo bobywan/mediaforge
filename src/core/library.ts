@@ -26,8 +26,31 @@ export class LibraryPathError extends Error {
   }
 }
 
-const MAX_SCAN_FILES = 5000;
-const MAX_SCAN_DEPTH = 8;
+export const DEFAULT_SCAN_LIMIT = 1000;
+export const MAX_SCAN_LIMIT = 5000;
+export const DEFAULT_SCAN_DEPTH = 20;
+
+export interface ScanOptions {
+  /** Curseur opaque renvoyé par la page précédente (`next`). */
+  cursor?: string;
+  limit?: number;
+  maxDepth?: number;
+}
+
+/** Ordre de tri partagé par le parcours et la reprise ; le départage par code unit rend l'ordre total. */
+const compareNames = (a: string, b: string): number =>
+  a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0);
+
+/** Composants du curseur relatifs au dossier scanné ; le curseur est un chemin relatif à la racine. */
+function parseCursor(cursor: string, base: string): string[] {
+  const bad = () => new LibraryPathError('Curseur invalide.', 400);
+  if (cursor.includes('\0')) throw bad();
+  const prefix = base ? `${base}/` : '';
+  if (!cursor.startsWith(prefix)) throw bad();
+  const parts = cursor.slice(prefix.length).split('/');
+  if (parts.some((p) => p === '' || p === '.' || p === '..')) throw bad();
+  return parts;
+}
 
 export function isVideo(name: string): boolean {
   return VIDEO_EXTENSIONS.has(path.extname(name).slice(1).toLowerCase());
@@ -91,36 +114,53 @@ export async function listDirectory(root: string, rel = ''): Promise<LibraryList
   return { path: here, parent, entries };
 }
 
-/** Tous les fichiers vidéo sous un dossier (liens symboliques non suivis), borné en profondeur et en nombre. */
+/**
+ * Une page de fichiers vidéo sous un dossier (liens symboliques non suivis), en parcours profondeur trié.
+ * Le curseur est le chemin du dernier fichier émis : la reprise saute dossiers et entrées déjà passés
+ * en les comparant composant par composant, sans les relire (seule la chaîne de dossiers du curseur est relue).
+ */
 export async function scanVideos(
   root: string,
   rel = '',
-): Promise<{ files: LibraryEntry[]; truncated: boolean }> {
+  { cursor, limit = DEFAULT_SCAN_LIMIT, maxDepth = DEFAULT_SCAN_DEPTH }: ScanOptions = {},
+): Promise<{ files: LibraryEntry[]; next: string | null }> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SCAN_LIMIT) {
+    throw new LibraryPathError(`limit doit être un entier entre 1 et ${MAX_SCAN_LIMIT}.`, 400);
+  }
   const { abs, rel: base } = await resolveInRoot(root, rel);
+  const resume = cursor === undefined ? [] : parseCursor(cursor, base);
   const files: LibraryEntry[] = [];
-  let truncated = false;
+  let more = false;
 
-  async function walk(dir: string, relDir: string, depth: number): Promise<void> {
-    if (truncated || depth > MAX_SCAN_DEPTH) return;
-    const dirents = (await readdir(dir, { withFileTypes: true })).sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
-    );
+  async function walk(dir: string, relDir: string, depth: number, resuming: boolean): Promise<void> {
+    if (depth > maxDepth) return;
+    const dirents = (await readdir(dir, { withFileTypes: true })).sort((a, b) => compareNames(a.name, b.name));
     for (const d of dirents) {
       if (d.name.startsWith('.')) continue;
+      let descend = false;
+      if (resuming) {
+        const c = compareNames(d.name, resume[depth]!);
+        if (c < 0) continue;
+        resuming = false;
+        if (c === 0) {
+          if (depth === resume.length - 1) continue; // le dernier fichier émis
+          descend = true;
+        }
+      }
       const childRel = relDir ? `${relDir}/${d.name}` : d.name;
       if (d.isDirectory()) {
-        await walk(path.join(dir, d.name), childRel, depth + 1);
-      } else if (d.isFile() && isVideo(d.name)) {
-        if (files.length >= MAX_SCAN_FILES) {
-          truncated = true;
+        await walk(path.join(dir, d.name), childRel, depth + 1, descend);
+      } else if (d.isFile() && isVideo(d.name) && !descend) {
+        if (files.length >= limit) {
+          more = true;
           return;
         }
         files.push({ name: d.name, path: childRel, type: 'file', size: (await stat(path.join(dir, d.name))).size });
       }
-      if (truncated) return;
+      if (more) return;
     }
   }
 
-  await walk(abs, base, 0);
-  return { files, truncated };
+  await walk(abs, base, 0, resume.length > 0);
+  return { files, next: more ? files[files.length - 1]!.path : null };
 }

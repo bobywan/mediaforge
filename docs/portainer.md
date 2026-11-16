@@ -17,6 +17,7 @@ Portainer → Stacks → Add stack → **Repository**
 | Variable | Valeur |
 |---|---|
 | `MEDIA_PATH` | chemin NAS de la bibliothèque, ex. `/volume1/media` |
+| `DATA_PATH` | chemin NAS du cache SQLite, ex. `/volume1/docker/mediaforge` (défaut `./data`) |
 | `PORT` | port exposé, ex. `3000` |
 | `TMDB_API_KEY` ou `TMDB_READ_TOKEN` | clé TMDb |
 | `TMDB_LANGUAGE` | ex. `fr-FR` |

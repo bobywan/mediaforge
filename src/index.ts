@@ -1,10 +1,13 @@
 import 'dotenv/config';
+import path from 'node:path';
+import { ApiCache } from './api/cache.js';
 import { loadConfig } from './config/env.js';
 import { buildApp } from './server/app.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
-  const app = await buildApp({ config });
+  const cache = new ApiCache(path.join(config.dataDir, 'mediaforge.db'));
+  const app = await buildApp({ config, cache });
 
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, 'Arrêt du serveur');

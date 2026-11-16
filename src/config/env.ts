@@ -12,6 +12,8 @@ const schema = z.object({
   HOST: z.string().default('0.0.0.0'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   MEDIA_ROOT: z.string().default('./media'),
+  DATA_DIR: z.string().default('./data'),
+  MAX_SCAN_DEPTH: z.coerce.number().int().min(1).max(64).default(20),
   PUBLIC_DIR: optionalString,
   MOVIE_FORMAT: optionalString,
   EPISODE_FORMAT: optionalString,
@@ -28,6 +30,8 @@ export interface Config {
   host: string;
   logLevel: z.infer<typeof schema>['LOG_LEVEL'];
   mediaRoot: string;
+  dataDir: string;
+  maxScanDepth: number;
   publicDir: string | undefined;
   movieFormat: string;
   episodeFormat: string;
@@ -51,6 +55,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: e.HOST,
     logLevel: e.LOG_LEVEL,
     mediaRoot: e.MEDIA_ROOT,
+    dataDir: e.DATA_DIR,
+    maxScanDepth: e.MAX_SCAN_DEPTH,
     publicDir: e.PUBLIC_DIR,
     movieFormat: e.MOVIE_FORMAT ?? DEFAULT_MOVIE_FORMAT,
     episodeFormat: e.EPISODE_FORMAT ?? DEFAULT_EPISODE_FORMAT,
