@@ -51,7 +51,8 @@ L'interface propose un aperçu avant toute modification : sélectionne les fichi
 
 - Un fichier existant n'est jamais écrasé ; les destinations restent dans `MEDIA_ROOT`.
 - Gabarits configurables : `MOVIE_FORMAT` et `EPISODE_FORMAT` (jetons `{title}` `{year}` `{season:2}` `{episode:2}` `{episodeTitle}`).
-  Par défaut : `Films/{title} ({year})/{title} ({year})` et `Séries/{title} ({year})/Saison {season:2}/{title} - S{season:2}E{episode:2} - {episodeTitle}`.
+  Par défaut : `Films/{title} ({year})` et `Series/{title}/{title} - {season}x{episode:2} - {episodeTitle}`, soit `Films/Abominable (2019).mkv` et `Series/Arcane/Arcane - 1x01 - Titre.mkv`.
+  `MEDIA_ROOT` doit donc être le dossier parent qui contient `Films` et `Series`.
 - L'application n'a pas d'authentification : à garder sur le réseau local ou derrière un VPN.
 
 ## Structure

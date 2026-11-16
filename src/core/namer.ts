@@ -1,6 +1,5 @@
-export const DEFAULT_MOVIE_FORMAT = 'Films/{title} ({year})/{title} ({year})';
-export const DEFAULT_EPISODE_FORMAT =
-  'Séries/{title} ({year})/Saison {season:2}/{title} - S{season:2}E{episode:2} - {episodeTitle}';
+export const DEFAULT_MOVIE_FORMAT = 'Films/{title} ({year})';
+export const DEFAULT_EPISODE_FORMAT = 'Series/{title}/{title} - {season}x{episode:2} - {episodeTitle}';
 
 export interface NameInput {
   kind: 'movie' | 'episode';

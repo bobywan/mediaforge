@@ -91,12 +91,12 @@ describe('API /api/rename', () => {
     });
     expect(res.statusCode).toBe(200);
     const { items } = res.json();
-    expect(items[0]).toMatchObject({ status: 'ready', destination: 'Films/Heat (1995)/Heat (1995).mkv' });
+    expect(items[0]).toMatchObject({ status: 'ready', destination: 'Films/Heat (1995).mkv' });
     expect(items[1]).toMatchObject({
       status: 'ready',
-      destination: 'Séries/Breaking Bad (2008)/Saison 01/Breaking Bad - S01E02 - Ep 2.mkv',
+      destination: 'Series/Breaking Bad/Breaking Bad - 1x02 - Ep 2.mkv',
     });
-    expect(items[2].destination).toContain('S01E03 - Ep 3');
+    expect(items[2].destination).toContain('1x03 - Ep 3');
   });
 
   it('plan : détecte une destination déjà prise dans le lot', async () => {
@@ -111,7 +111,7 @@ describe('API /api/rename', () => {
   });
 
   it('apply puis annulation (opérations inversées)', async () => {
-    const ops = [{ from: 'vrac/Heat.1995.1080p.BluRay.mkv', to: 'Films/Heat (1995)/Heat (1995).mkv' }];
+    const ops = [{ from: 'vrac/Heat.1995.1080p.BluRay.mkv', to: 'Films/Heat (1995).mkv' }];
     const a = await app.inject({ method: 'POST', url: '/api/rename/apply', payload: { operations: ops } });
     expect(a.json().results[0].status).toBe('renamed');
     const undo = await app.inject({

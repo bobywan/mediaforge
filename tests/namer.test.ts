@@ -4,13 +4,13 @@ import { buildDestination, DEFAULT_EPISODE_FORMAT, DEFAULT_MOVIE_FORMAT, sanitiz
 describe('namer', () => {
   it('film avec année', () => {
     expect(buildDestination(DEFAULT_MOVIE_FORMAT, { kind: 'movie', title: 'Heat', year: 1995, extension: '.mkv' })).toBe(
-      'Films/Heat (1995)/Heat (1995).mkv',
+      'Films/Heat (1995).mkv',
     );
   });
 
   it("film sans année : pas de parenthèses vides", () => {
     expect(buildDestination(DEFAULT_MOVIE_FORMAT, { kind: 'movie', title: 'Heat', extension: '.mkv' })).toBe(
-      'Films/Heat/Heat.mkv',
+      'Films/Heat.mkv',
     );
   });
 
@@ -25,13 +25,13 @@ describe('namer', () => {
         episodeTitle: "Cat's in the Bag...",
         extension: '.mkv',
       }),
-    ).toBe("Séries/Breaking Bad (2008)/Saison 01/Breaking Bad - S01E02 - Cat's in the Bag.mkv");
+    ).toBe("Series/Breaking Bad/Breaking Bad - 1x02 - Cat's in the Bag.mkv");
   });
 
   it('épisode sans titre, multi-épisodes', () => {
     expect(
       buildDestination(DEFAULT_EPISODE_FORMAT, { kind: 'episode', title: 'Show', season: 2, episodes: [3, 4], extension: '.mp4' }),
-    ).toBe('Séries/Show/Saison 02/Show - S02E03-E04.mp4');
+    ).toBe('Series/Show/Show - 2x03-E04.mp4');
   });
 
   it('assainit les caractères interdits sans créer de sous-dossier', () => {
