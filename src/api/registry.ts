@@ -28,8 +28,38 @@ export interface RegistryConfig {
   dataDir?: string | undefined;
 }
 
+/** Dernier état connu d'un fournisseur (en mémoire, remis à zéro au redémarrage). */
+export interface ProviderHealth {
+  lastError: string | null;
+  lastErrorAt: number | null;
+  lastOkAt: number | null;
+}
+
 export class ProviderRegistry {
-  constructor(readonly providers: MetadataProvider[]) {}
+  private readonly health = new Map<ProviderId, ProviderHealth>();
+
+  constructor(
+    readonly providers: MetadataProvider[],
+    private readonly log?: { warn(obj: object, msg?: string): void },
+  ) {}
+
+  healthOf(id: ProviderId): ProviderHealth {
+    return { lastError: null, lastErrorAt: null, lastOkAt: null, ...this.health.get(id) };
+  }
+
+  /**
+   * Mémorise le résultat d'un appel de recherche (sans `err` : succès, même sans résultat). Un succès n'efface pas la dernière erreur.
+   * ponytail: un succès servi par le cache SQLite compte aussi comme lastOkAt (le fournisseur n'a pas été contacté) ; à distinguer si ça trompe.
+   */
+  record(id: ProviderId, err?: unknown): void {
+    const h = this.healthOf(id);
+    if (err === undefined) h.lastOkAt = Date.now();
+    else {
+      h.lastError = err instanceof Error ? err.message : String(err);
+      h.lastErrorAt = Date.now();
+    }
+    this.health.set(id, h);
+  }
 
   get(id: ProviderId): MetadataProvider | undefined {
     return this.providers.find((p) => p.id === id);
@@ -55,9 +85,12 @@ export class ProviderRegistry {
     for (const provider of this.forKind(query.kind)) {
       try {
         const matches = await provider.search(query);
+        this.record(provider.id);
         if (matches.length > 0) return { provider: provider.id, matches, failed: false };
-      } catch {
-        failed = true; // fournisseur en erreur : on passe au suivant
+      } catch (err) {
+        failed = true; // fournisseur en erreur : on passe au suivant, mais l'échec reste visible (log + /api/providers)
+        this.record(provider.id, err);
+        this.log?.warn({ err, provider: provider.id }, 'Fournisseur en erreur (mode auto)');
       }
     }
     return { provider: null, matches: [], failed };
@@ -65,7 +98,7 @@ export class ProviderRegistry {
 }
 
 /** Sans `cache`, les fournisseurs ne sont pas enveloppés (tests, usage sans disque). */
-export function createRegistry(config: RegistryConfig = {}, cache?: ApiCache): ProviderRegistry {
+export function createRegistry(config: RegistryConfig = {}, cache?: ApiCache, log?: ConstructorParameters<typeof ProviderRegistry>[1]): ProviderRegistry {
   const limiter = (id: ProviderId) => createLimiter(MIN_INTERVAL_MS[id]);
   const providers: MetadataProvider[] = [
     new TmdbProvider({
@@ -87,5 +120,6 @@ export function createRegistry(config: RegistryConfig = {}, cache?: ApiCache): P
     cache
       ? providers.map((p) => new CachedProvider(p, cache, p.id === 'tmdb' ? config.tmdbLanguage : ''))
       : providers,
+    log,
   );
 }

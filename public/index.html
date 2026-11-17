@@ -21,6 +21,18 @@
     th { color: var(--muted); font-weight: 600; }
     #results th[data-k] { cursor: pointer; user-select: none; }
     .wrap { overflow-x: auto; }
+    #vp { max-height: min(70vh, 640px); overflow: auto; margin-top: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+    #vp:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    #results { margin: 0; border-radius: 0; overflow: visible; table-layout: fixed; min-width: 900px; }
+    #results th { position: sticky; top: 0; z-index: 1; background: var(--card); box-shadow: 0 1px 0 var(--line); white-space: nowrap; }
+    #results tbody td { height: 34px; padding-top: 0; padding-bottom: 0; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #results tbody td.sp { height: auto; padding: 0; border: 0; }
+    #results th:nth-child(1) { width: 24%; } #results th:nth-child(2) { width: 6%; } #results th:nth-child(3) { width: 14%; } #results th:nth-child(4) { width: 6%; }
+    #results th:nth-child(5) { width: 7%; } #results th:nth-child(6) { width: 13%; } #results th:nth-child(7) { width: 9%; }
+    #resBar input { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); min-width: 0; flex: 1 1 200px; max-width: 360px; }
+    .pv { display: inline-flex; gap: 4px; align-items: center; font-size: .8rem; color: var(--muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); } .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); }
+    .st-duplicate { color: var(--warn); }
     #lib { margin-top: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
     #lib h2 { margin: 0 0 8px; font-size: 1.05rem; }
     #crumbs { color: var(--muted); font-size: .9rem; margin-bottom: 8px; word-break: break-all; }
@@ -66,6 +78,7 @@
   <div class="bar">
     <label for="provider">Source des métadonnées</label>
     <select id="provider"><option value="auto">Automatique</option></select>
+    <span id="provDots" style="display:inline-flex;gap:10px;flex-wrap:wrap"></span>
     <span id="status" class="sub" style="margin:0"></span>
   </div>
   <div id="drop">Glisse-dépose des fichiers ici</div>
@@ -92,6 +105,7 @@
   <section id="rename" hidden>
     <h2 id="renameTitle">Aperçu du renommage</h2>
     <p class="sub" style="margin:0">Rien n'est modifié tant que tu n'as pas cliqué sur « Appliquer ». Rien n'est coché par défaut : coche toi-même les lignes à renommer.</p>
+    <p id="dupHelp" class="sub" style="margin:4px 0 0" hidden>Ces fichiers visent le même nom de destination et ne seront pas renommés tant que tu n'as pas supprimé ou ignoré l'un d'eux.</p>
     <div class="wrap">
       <table><thead><tr><th></th><th>Source</th><th>Destination</th><th>État</th></tr></thead><tbody id="planBody"></tbody></table>
     </div>
@@ -100,13 +114,19 @@
       <button id="applyBtn">Appliquer la sélection</button>
       <button id="ignoreBtn" hidden>Ignorer la sélection</button>
       <button id="unignoreBtn" hidden>Retirer de la liste</button>
+      <button id="moreBtn" hidden>Charger plus</button>
       <button id="undoBtn" hidden>Annuler le dernier renommage</button>
       <span id="renameStatus" class="sub" style="margin:0"></span>
     </div>
   </section>
-  <div class="wrap">
-    <table id="results" hidden>
-      <thead><tr><th data-k="path">Fichier</th><th data-k="kind">Type</th><th data-k="title">Titre</th><th data-k="year">Année</th><th>S/É</th><th data-k="quality">Qualité</th><th data-k="date">Date</th><th data-k="score">Correspondance</th></tr></thead>
+  <div id="resBar" class="bar" style="margin:24px 0 0" hidden>
+    <label for="resFilter">Filtrer</label>
+    <input id="resFilter" type="search" placeholder="Chemin, titre, correspondance…" autocomplete="off">
+    <span id="resCount" class="sub" style="margin:0"></span>
+  </div>
+  <div id="vp" tabindex="0" role="region" aria-label="Résultats de l'analyse (zone défilante)" hidden>
+    <table id="results" aria-label="Résultats de l'analyse">
+      <thead><tr aria-rowindex="1"><th data-k="path">Fichier</th><th data-k="kind">Type</th><th data-k="title">Titre</th><th data-k="year">Année</th><th>S/É</th><th data-k="quality">Qualité</th><th data-k="date">Date</th><th data-k="score">Correspondance</th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
@@ -117,21 +137,53 @@
   const body = table.querySelector('tbody');
   const select = document.getElementById('provider');
 
-  fetch('/api/providers').then(r => r.json()).then(list => {
-    for (const p of list) {
-      const o = document.createElement('option');
-      o.value = p.id;
-      o.textContent = p.label + (p.configured ? '' : ' (non configuré)');
-      o.disabled = !p.configured;
-      select.append(o);
-    }
-  }).catch(() => { document.getElementById('status').textContent = 'API injoignable'; });
+  // Pastille par fournisseur : vert = configuré sans erreur récente, orange = dernière erreur plus récente que le dernier succès, gris = non configuré.
+  // lastError / lastErrorAt / lastOkAt sont facultatifs (ancien serveur).
+  const provDots = document.getElementById('provDots');
+  let provFirst = true;
+  function provDot(p) {
+    const d = t => new Date(t).toLocaleString('fr-FR');
+    const bad = p.configured && p.lastError && (p.lastErrorAt ?? 1) > (p.lastOkAt ?? 0);
+    const [cls, state, tip] = !p.configured ? ['', 'non configuré', 'Non configuré']
+      : bad ? ['warn', 'dernière erreur', `Dernière erreur${p.lastErrorAt ? ' (' + d(p.lastErrorAt) + ')' : ''} : ${p.lastError}`]
+      : ['ok', 'configuré', 'Configuré' + (p.lastOkAt ? `, dernier succès ${d(p.lastOkAt)}` : '')];
+    const el = document.createElement('span');
+    el.className = 'pv'; el.title = `${p.label} — ${tip}`; el.tabIndex = 0;
+    el.append(Object.assign(document.createElement('i'), { className: 'dot ' + cls }), p.label, Object.assign(document.createElement('span'), { className: 'sr', textContent: ' : ' + state }));
+    el.firstChild.setAttribute('aria-hidden', 'true');
+    return el;
+  }
+  function loadProviders() {
+    return fetch('/api/providers').then(r => r.json()).then(list => {
+      if (provFirst) {
+        provFirst = false;
+        for (const p of list) {
+          const o = document.createElement('option');
+          o.value = p.id;
+          o.textContent = p.label + (p.configured ? '' : ' (non configuré)');
+          o.disabled = !p.configured;
+          select.append(o);
+        }
+      }
+      provDots.replaceChildren(...list.map(provDot));
+    }).catch(() => { document.getElementById('status').textContent = 'API injoignable'; });
+  }
+  loadProviders();
 
   function cell(tr, text) { const td = document.createElement('td'); td.textContent = text ?? ''; tr.append(td); return td; }
 
-  // ---- Résultats d'analyse : lignes en données, triées puis rendues par tranches ----
+  // ---- Résultats d'analyse : lignes en données, filtrées/triées, seule la fenêtre visible est dans le DOM ----
   const rows = []; // {ord, path, mtimeMs, parsed, provider, matches, episodes, error}; ord = arrival order
-  let sortKey = null, sortDir = 1, shown = 0, renderTok = 0;
+  const vp = document.getElementById('vp'), resBar = document.getElementById('resBar'), resCount = document.getElementById('resCount'), resFilter = document.getElementById('resFilter');
+  const RH = 34, BUF = 10, COLS = 8, coll = new Intl.Collator(undefined, { numeric: true });
+  let view = [], filt = '', sortKey = null, sortDir = 1, ver = 0, pf = -1, pl = -1, pver = -1, raf = 0, ftimer = 0; // view = filtered + sorted rows; p* = last painted window
+  const matchText = r => {
+    if (r.error) return r.error;
+    if (!r.matches?.length) return 'Aucune correspondance';
+    const best = r.matches[0], ep = r.episodes?.[0];
+    return `${best.title}${best.year ? ` (${best.year})` : ''}${ep?.title ? ` — ${ep.title}` : ''} · ${Math.round(best.score * 100)} % · ${r.provider}`;
+  };
+  const hay = r => r.hay ??= [r.path, r.parsed?.title, matchText(r)].join('\n').toLowerCase();
   const bestScore = r => (!r.error && r.matches?.length ? r.matches[0].score : -1);
   const SORT_VAL = {
     path: r => r.path, kind: r => r.parsed?.kind ?? '', title: r => r.parsed?.title ?? '', year: r => r.parsed?.year ?? -1,
@@ -139,58 +191,71 @@
     date: r => r.mtimeMs ?? -1, score: bestScore,
   };
 
-  function rowTr(r) {
+  function rowTr(r, i) {
     const p = r.parsed ?? {};
     const tr = document.createElement('tr');
-    cell(tr, r.path);
+    tr.setAttribute('aria-rowindex', i + 2); // header = 1
+    cell(tr, r.path).title = r.path;
     cell(tr, p.kind);
-    cell(tr, p.title);
+    cell(tr, p.title).title = p.title ?? '';
     cell(tr, p.year);
     cell(tr, p.season != null || p.episodes?.length ? `S${p.season ?? '?'} É${p.episodes?.join(',') || '—'}` : '');
     cell(tr, [p.resolution, p.source, p.videoCodec].filter(Boolean).join(' · '));
     cell(tr, r.mtimeMs != null ? new Date(r.mtimeMs).toLocaleDateString('fr-FR') : '');
-    const td = cell(tr, '');
-    if (r.error) {
-      td.textContent = r.error;
-    } else if (!r.matches?.length) {
-      td.textContent = 'Aucune correspondance';
-    } else {
-      const best = r.matches[0];
-      const ep = r.episodes?.[0];
-      td.textContent = `${best.title}${best.year ? ` (${best.year})` : ''}${ep?.title ? ` — ${ep.title}` : ''} · ${Math.round(best.score * 100)} % · ${r.provider}`;
-      if (r.matches.length > 1) td.title = r.matches.slice(0, 5).map(m => `${m.title}${m.year ? ` (${m.year})` : ''} — ${Math.round(m.score * 100)} %`).join('\n');
-    }
+    const td = cell(tr, matchText(r));
+    td.title = !r.error && r.matches?.length > 1 ? r.matches.slice(0, 5).map(m => `${m.title}${m.year ? ` (${m.year})` : ''} — ${Math.round(m.score * 100)} %`).join('\n') : td.textContent;
     return tr;
   }
 
-  // from = 0: full re-render in current order; from = shown: append only (valid while unsorted, rows keep arrival order).
-  // shortcut: all rows are real DOM nodes (sliced to stay responsive), no virtual scrolling; upgrade if 50k+ rows get sluggish.
-  function render(from = 0) {
-    const tok = ++renderTok;
-    let arr = rows;
+  const spacer = n => { const tr = document.createElement('tr'), td = cell(tr, ''); tr.setAttribute('aria-hidden', 'true'); td.colSpan = COLS; td.className = 'sp'; td.style.height = n * RH + 'px'; return tr; };
+
+  // Paints only the window [first, last) + spacers; skipped when nothing changed (no flicker while items stream in).
+  function paint() {
+    raf = 0;
+    const vh = Math.min(640, innerHeight * .7); // not vp.clientHeight: it is tiny until the spacers have grown the box
+    const first = Math.max(0, Math.floor(vp.scrollTop / RH) - BUF), last = Math.min(view.length, Math.ceil((vp.scrollTop + vh) / RH) + BUF);
+    resCount.textContent = `${view.length} affiché(s) / ${rows.length} au total`;
+    table.setAttribute('aria-rowcount', view.length + 1);
+    if (first === pf && last === pl && ver === pver) return;
+    pf = first; pl = last; pver = ver;
+    const frag = [];
+    if (first) frag.push(spacer(first));
+    for (let i = first; i < last; i++) frag.push(rowTr(view[i], i));
+    if (view.length > last) frag.push(spacer(view.length - last));
+    body.replaceChildren(...frag);
+  }
+  const draw = () => { raf ||= requestAnimationFrame(paint); };
+
+  function showRes() { vp.hidden = resBar.hidden = false; }
+
+  // Full recompute over ALL rows (filter then sort), then repaint the window.
+  function rebuild() {
+    const a = filt ? rows.filter(r => hay(r).includes(filt)) : rows.slice();
     if (sortKey) {
       const f = SORT_VAL[sortKey];
-      arr = [...rows].sort((a, b) => {
-        const x = f(a), y = f(b);
-        return (typeof x === 'string' ? x.localeCompare(y, undefined, { numeric: true }) : x - y) * sortDir || a.ord - b.ord;
+      a.sort((x, y) => {
+        const u = f(x), v = f(y);
+        return (typeof u === 'string' ? coll.compare(u, v) : u - v) * sortDir || x.ord - y.ord;
       });
     }
-    if (!from) body.replaceChildren();
-    table.hidden = false;
-    let i = from;
-    const slice = () => {
-      if (tok !== renderTok) return;
-      for (const end = Math.min(i + 500, arr.length); i < end; i++) body.append(rowTr(arr[i]));
-      shown = i;
-      if (i < arr.length) requestAnimationFrame(slice);
-    };
-    slice();
+    view = a; ver++;
+    showRes(); draw();
   }
 
   function addRows(items) {
+    const start = rows.length;
     for (const it of items) rows.push({ ...it, ord: rows.length });
-    sortKey ? render() : render(shown);
+    // shortcut: with a sort active every batch re-sorts all rows (~ms for 10k); upgrade to a merge insert if 100k+ rows.
+    if (sortKey) return rebuild();
+    for (let i = start; i < rows.length; i++) if (!filt || hay(rows[i]).includes(filt)) view.push(rows[i]);
+    ver++; showRes(); draw();
   }
+
+  function resetRows() { rows.length = 0; vp.scrollTop = 0; rebuild(); }
+
+  vp.addEventListener('scroll', draw, { passive: true });
+  addEventListener('resize', draw);
+  resFilter.oninput = () => { clearTimeout(ftimer); ftimer = setTimeout(() => { filt = resFilter.value.trim().toLowerCase(); vp.scrollTop = 0; rebuild(); }, 150); };
 
   for (const th of table.querySelectorAll('th[data-k]')) {
     th.dataset.t = th.textContent;
@@ -198,7 +263,7 @@
       sortDir = sortKey === th.dataset.k ? -sortDir : 1;
       sortKey = th.dataset.k;
       for (const h of table.querySelectorAll('th[data-k]')) h.textContent = h.dataset.t + (h === th ? (sortDir > 0 ? ' ▲' : ' ▼') : '');
-      render();
+      rebuild();
     };
   }
 
@@ -333,7 +398,7 @@
         s = data;
         after = s.nextSeq;
         if (s.items.length) addRows(s.items);
-        else if (s.running) table.hidden = false;
+        else if (s.running) showRes();
         stopBtn.hidden = !s.running;
         libStatus.textContent = s.error ? `Erreur : ${s.error}`
           : s.scanning ? 'Recherche des vidéos…'
@@ -343,7 +408,7 @@
           : userStarted ? 'Aucune vidéo trouvée' : '';
         anaSeen ||= s.running || userStarted;
         setTask('ana', anaTask(s));
-        if (!s.running) analyseSel.disabled = !list.querySelector('input[data-path]:checked');
+        if (!s.running) { analyseSel.disabled = !list.querySelector('input[data-path]:checked'); loadProviders(); } // refresh the provider health dots once the job ends
       } while (s.items.length >= 5000); // full page: more waiting
     } catch { // keep retrying while a job may be running
       libStatus.textContent = 'Connexion perdue, nouvelle tentative…'; s = { running: true };
@@ -357,7 +422,7 @@
     userStarted = true;
     analyseSel.disabled = true;
     try { await postJson('/api/analysis', { ...payload, provider: select.value }); } catch (e) { libStatus.textContent = e.message; return; }
-    rows.length = 0; after = 0; shown = 0; render(); // follow the (new or already running) job from its first item
+    after = 0; resetRows(); // follow the (new or already running) job from its first item
     stopBtn.hidden = false;
     poll();
   }
@@ -374,7 +439,7 @@
   const applyBtn = document.getElementById('applyBtn');
   const undoBtn = document.getElementById('undoBtn');
   let lastApplied = [];
-  const LABELS = { ready: 'Prêt', review: 'À vérifier', unchanged: 'Déjà bien nommé', conflict: 'Conflit', 'no-match': 'Sans correspondance', error: 'Erreur', ignored: 'Ignoré' };
+  const LABELS = { ready: 'Prêt', review: 'À vérifier', unchanged: 'Déjà bien nommé', conflict: 'Conflit', 'no-match': 'Sans correspondance', error: 'Erreur', ignored: 'Ignoré', duplicate: 'Doublon' };
   let indexState = null; // index tab shown in the plan table, null = manual plan
 
   async function postJson(url, payload) {
@@ -412,9 +477,10 @@
     libStatus.textContent = error ? `${error} (${items.length} / ${paths.length} préparé(s))` : '';
   }
 
-  // shortcut: one table row per item, rendered in slices; no virtual scrolling, upgrade if 50k+ rows get sluggish.
+  // Plan rows carry checkboxes, so they are not windowed: index lists are paged (200 + « Charger plus »), manual plans are sliced.
   function renderPlan(items, state = null) {
-    indexState = state;
+    indexState = state; idxNext = null; moreBtn.hidden = true; idxLoad++; // cancels any in-flight load / load-more
+    dupHelp.hidden = state !== 'duplicate';
     document.getElementById('renameTitle').textContent = state ? 'Bibliothèque suivie : ' + IDX_LABELS[state] : 'Aperçu du renommage';
     applyBtn.hidden = state === 'ignored';
     ignoreBtn.hidden = !state || state === 'ignored';
@@ -448,7 +514,8 @@
     const st = cell(tr, '');
     st.className = 'st-' + it.status;
     const conf = it.match ? ` · ${it.match.title}${it.match.year ? ` (${it.match.year})` : ''} ${Math.round(it.match.score * 100)} %` : '';
-    st.textContent = (LABELS[it.status] ?? it.status) + conf + (it.message ? ' — ' + it.message : '');
+    st.textContent = (LABELS[it.status] ?? it.status) + conf + (it.message && !it.duplicateOf?.length ? ' — ' + it.message : ''); // un doublon : son message est la liste ci-dessous
+    if (it.duplicateOf?.length) st.append(Object.assign(document.createElement('div'), { className: 'dest', textContent: 'Même destination que : ' + it.duplicateOf.join(' · ') }));
     return tr;
   }
 
@@ -487,9 +554,11 @@
   const idxScan = document.getElementById('idxScan');
   const ignoreBtn = document.getElementById('ignoreBtn');
   const unignoreBtn = document.getElementById('unignoreBtn');
-  const IDX_LABELS = { to_rename: 'À traiter', no_match: 'Sans correspondance', conflict: 'Conflits', ignored: 'Ignorés' };
-  const IDX_COUNTERS = [['ok', 'OK'], ['to_rename', 'À traiter'], ['no_match', 'Sans correspondance'], ['conflict', 'Conflits'], ['ignored', 'Ignorés'], ['pending', 'En attente']];
-  let idxTimer = 0, idxLoad = 0, idxSeen = false;
+  const moreBtn = document.getElementById('moreBtn'), dupHelp = document.getElementById('dupHelp');
+  const IDX_LABELS = { to_rename: 'À traiter', no_match: 'Sans correspondance', conflict: 'Conflits', duplicate: 'Doublons', ignored: 'Ignorés' };
+  const IDX_COUNTERS = [['ok', 'OK'], ['to_rename', 'À traiter'], ['no_match', 'Sans correspondance'], ['conflict', 'Conflits'], ['duplicate', 'Doublons'], ['ignored', 'Ignorés'], ['pending', 'En attente']];
+  const IDX_PAGE = 200;
+  let idxTimer = 0, idxLoad = 0, idxSeen = false, idxNext = null;
 
   async function getJson(url) {
     const res = await fetch(url);
@@ -499,12 +568,13 @@
 
   function idxTask(s) {
     const verifying = s.phase === 'verifying';
-    const base = { name: 'Scan', done: 0, total: 0, current: null, elapsed: (s.updatedAt ?? 0) - (s.startedAt ?? 0), sig: `${s.phase}|${s.found}|${s.toVerify}|${s.updatedAt}` };
-    if (s.running) return { ...base, kind: 'run', label: verifying ? `Vérification auprès des fournisseurs… ${s.toVerify} fichier(s)` : `Scan de la bibliothèque… ${s.found ?? 0} fichier(s) trouvé(s)` };
+    const prog = s.done != null; // `done` : fichiers vérifiés depuis le début du run (absent sur un ancien serveur)
+    const base = { name: 'Scan', done: 0, total: 0, current: null, elapsed: (s.updatedAt ?? 0) - (s.startedAt ?? 0), sig: `${s.phase}|${s.found}|${s.toVerify}|${s.done}|${s.updatedAt}` };
+    if (s.running) return { ...base, kind: 'run', ...(verifying && prog && s.toVerify ? { done: s.done, total: s.toVerify } : {}), label: verifying ? (prog ? `Vérification auprès des fournisseurs… ${s.done} / ${s.toVerify ?? '?'} vérifiés` : `Vérification auprès des fournisseurs… ${s.toVerify} fichier(s)`) : `Scan de la bibliothèque… ${s.found ?? 0} fichier(s) trouvé(s)` };
     if (!idxSeen) return null;
     if (s.startedAt == null) return { ...base, kind: 'error', label: 'Scan interrompu : le serveur a redémarré', detail: 'Relancez le scan.' };
     const detail = `Durée ${dur((s.lastRunAt ?? 0) - (s.startedAt ?? 0))}`;
-    return s.lastError ? { ...base, kind: 'error', label: `Scan : ${s.lastError}`, detail } : { ...base, kind: 'ok', label: `✓ Scan terminé : ${s.found} fichier(s), ${s.toVerify} vérifié(s)`, detail };
+    return s.lastError ? { ...base, kind: 'error', label: `Scan : ${s.lastError}`, detail } : { ...base, kind: 'ok', label: `✓ Scan terminé : ${s.found} fichier(s), ${prog ? s.done : s.toVerify} vérifié(s)`, detail };
   }
 
   async function refreshStatus() {
@@ -520,6 +590,7 @@
     idxBox.hidden = false;
     idxCounts.replaceChildren();
     for (const [k, label] of IDX_COUNTERS) {
+      if (k === 'duplicate' && s.counts?.duplicate === undefined) continue; // ancien serveur : pas d'état doublon
       const text = `${label} : ${s.counts?.[k] ?? 0}`;
       if (!IDX_LABELS[k]) { idxCounts.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: text })); continue; }
       const b = Object.assign(document.createElement('button'), { className: 'cnt', textContent: text });
@@ -543,21 +614,35 @@
 
   async function loadIndex(state) {
     const token = ++idxLoad; // a newer click supersedes this load
-    const items = [];
-    let cursor = null, error = '';
-    do {
-      idxMsg.textContent = `Chargement ${IDX_LABELS[state]}… ${items.length}`;
-      let res, data;
-      try { ({ res, data } = await getJson(`/api/index/items?state=${state}&limit=1000` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''))); } catch { error = 'Erreur réseau'; break; }
-      if (token !== idxLoad) return;
-      if (!res.ok) { error = data.error ?? 'Erreur'; break; }
-      items.push(...data.items);
-      cursor = data.next;
-    } while (cursor);
+    idxMsg.textContent = `Chargement ${IDX_LABELS[state]}…`;
+    const { items, next, error } = await idxPage(state, null);
+    if (token !== idxLoad) return;
     renderPlan(items, state);
+    idxNext = next; moreBtn.hidden = !next;
+    loadedNote();
     refreshStatus(); // restores the status line and the running poll
-    if (error) idxMsg.textContent = `${error} (${items.length} chargé(s))`;
+    if (error) idxMsg.textContent = error;
   }
+
+  async function idxPage(state, cursor) {
+    let res, data;
+    try { ({ res, data } = await getJson(`/api/index/items?state=${state}&limit=${IDX_PAGE}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''))); } catch { return { items: [], next: cursor, error: 'Erreur réseau' }; }
+    return res.ok ? { items: data.items, next: data.next ?? null, error: '' } : { items: [], next: cursor, error: data.error ?? 'Erreur' };
+  }
+
+  const loadedNote = () => { renameStatus.textContent = `${planBody.children.length} chargé(s)` + (idxNext ? ', d\'autres disponibles' : ''); };
+
+  moreBtn.onclick = async () => {
+    const token = idxLoad;
+    moreBtn.disabled = true;
+    const { items, next, error } = await idxPage(indexState, idxNext);
+    moreBtn.disabled = false;
+    if (token !== idxLoad) return; // another list was opened meanwhile
+    for (const it of items) planBody.append(planRow(it));
+    idxNext = next; moreBtn.hidden = !next;
+    loadedNote();
+    if (error) renameStatus.textContent += ` — ${error}`;
+  };
 
   // Sequential batches of 500 (API max 1000); returns paths done so far plus the error.
   async function markPaths(url, paths) {

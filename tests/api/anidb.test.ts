@@ -213,3 +213,34 @@ describe('AnidbProvider', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe('AnidbProvider.details (diagnostic)', () => {
+  it('sans dump : absent, non bloqué', () => {
+    expect(provider(fetchOf()).details()).toEqual({ dumpPresent: false, dumpMtime: null, blockedUntil: null, lastDownloadError: null });
+  });
+
+  it('DATA_DIR manquant : le dit', () => {
+    expect(new AnidbProvider({ client: 'c' }).details()).toMatchObject({ dumpPresent: false, lastDownloadError: expect.stringMatching(/DATA_DIR/) });
+  });
+
+  it('dump présent : date du fichier', () => {
+    seed(DUMP, 3 * HOUR);
+    expect(provider(fetchOf()).details()).toMatchObject({ dumpPresent: true, dumpMtime: Math.floor(now - 3 * HOUR), blockedUntil: null });
+  });
+
+  it('téléchargement refusé : cause et blocage exposés (aussi après redémarrage), la cause remonte dans l’erreur de recherche', async () => {
+    const fetch = fetchOf(() => gzResponse('', 403));
+    const p = provider(fetch);
+    await expect(p.search({ title: 'Cowboy Bebop', kind: 'anime' })).rejects.toThrow(/HTTP 403 sur anidb\.net/);
+    expect(p.details()).toMatchObject({ dumpPresent: false, blockedUntil: now + 24 * HOUR, lastDownloadError: 'HTTP 403 sur anidb.net' });
+    expect(provider(fetch).details()).toMatchObject({ blockedUntil: now + 24 * HOUR, lastDownloadError: 'HTTP 403 sur anidb.net' });
+    expect(fetch).toHaveBeenCalledTimes(1); // aucun téléchargement de plus
+    now += 25 * HOUR; // blocage échu : plus de blocage affiché
+    expect(p.details().blockedUntil).toBeNull();
+  });
+
+  it('ancien format du fichier .failed (horodatage seul) toujours lu', () => {
+    writeFileSync(`${file()}.failed`, String(now + HOUR));
+    expect(provider(fetchOf()).details()).toMatchObject({ blockedUntil: now + HOUR, lastDownloadError: null });
+  });
+});

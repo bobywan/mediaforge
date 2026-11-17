@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OmdbProvider } from '../../src/api/omdb.js';
 import type { MetadataProvider } from '../../src/api/provider.js';
 import { createRegistry, ProviderRegistry } from '../../src/api/registry.js';
@@ -62,5 +62,44 @@ describe('ProviderRegistry : OMDb en pause', () => {
     });
     expect(omdb.isConfigured()).toBe(false);
     expect(registry.forKind('movie').map((p) => p.id)).toEqual(['tmdb']);
+  });
+});
+
+describe('ProviderRegistry : diagnostic des fournisseurs', () => {
+  const fake = (id: 'tmdb' | 'tvmaze', search: MetadataProvider['search']): MetadataProvider => ({
+    id,
+    label: id,
+    isConfigured: () => true,
+    supports: () => true,
+    search,
+  });
+  const hit = [{ provider: 'tvmaze' as const, id: '1', title: 'X', type: 'series' as const }];
+
+  it('mode auto : un échec avalé est journalisé et mémorisé (dernière erreur, date, dernier succès)', async () => {
+    const warn = vi.fn();
+    const registry = new ProviderRegistry(
+      [fake('tvmaze', async () => { throw new Error('HTTP 503 sur api.tvmaze.com'); }), fake('tmdb', async () => hit)],
+      { warn },
+    );
+    expect(registry.healthOf('tvmaze')).toEqual({ lastError: null, lastErrorAt: null, lastOkAt: null });
+    const before = Date.now();
+    const res = await registry.searchAutoDetailed({ title: 'X', kind: 'episode' });
+    expect(res.provider).toBe('tmdb'); // l'échec reste invisible dans le résultat…
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ provider: 'tvmaze', err: expect.any(Error) }), expect.any(String)); // …mais pas dans les logs
+    expect(registry.healthOf('tvmaze')).toMatchObject({ lastError: 'HTTP 503 sur api.tvmaze.com', lastOkAt: null });
+    expect(registry.healthOf('tvmaze').lastErrorAt).toBeGreaterThanOrEqual(before);
+    expect(registry.healthOf('tmdb')).toMatchObject({ lastError: null, lastErrorAt: null });
+    expect(registry.healthOf('tmdb').lastOkAt).toBeGreaterThanOrEqual(before);
+  });
+
+  it('un succès ultérieur n’efface pas la dernière erreur mais renseigne lastOkAt', async () => {
+    let fail = true;
+    const registry = new ProviderRegistry([fake('tvmaze', async () => { if (fail) throw new Error('boom'); return []; })]);
+    await registry.searchAutoDetailed({ title: 'X', kind: 'episode' });
+    fail = false;
+    await registry.searchAutoDetailed({ title: 'X', kind: 'episode' });
+    const h = registry.healthOf('tvmaze');
+    expect(h.lastError).toBe('boom');
+    expect(h.lastOkAt).toBeGreaterThanOrEqual(h.lastErrorAt!);
   });
 });

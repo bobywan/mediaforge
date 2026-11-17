@@ -33,10 +33,11 @@ export function registerLibraryIndexRoutes(app: FastifyInstance, index: LibraryI
     counts: index.counts(),
     lastRunAt: indexer.lastRunAt,
     lastError: indexer.lastError,
+    tooRecent: indexer.tooRecent,
     ...indexer.progress,
   }));
 
-  app.get<{ Querystring: { state: 'to_rename' | 'no_match' | 'conflict' | 'ignored'; cursor?: string; limit: number } }>(
+  app.get<{ Querystring: { state: 'to_rename' | 'no_match' | 'conflict' | 'duplicate' | 'ignored'; cursor?: string; limit: number } }>(
     '/api/index/items',
     {
       schema: {
@@ -44,7 +45,7 @@ export function registerLibraryIndexRoutes(app: FastifyInstance, index: LibraryI
           type: 'object',
           required: ['state'],
           properties: {
-            state: { type: 'string', enum: ['to_rename', 'no_match', 'conflict', 'ignored'] },
+            state: { type: 'string', enum: ['to_rename', 'no_match', 'conflict', 'duplicate', 'ignored'] },
             cursor: { type: 'string', minLength: 1, maxLength: 4096 },
             limit: { type: 'integer', minimum: 1, maximum: 1000, default: 200 },
           },

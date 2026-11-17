@@ -47,3 +47,11 @@ describe('namer', () => {
     expect(buildDestination('../{title}', { kind: 'movie', title: 'X', extension: '.mkv' })).toBe('X.mkv');
   });
 });
+
+describe('namer — multi-disques', () => {
+  it('suffixe « - cdN » avant l’extension (convention Plex/Jellyfin)', () => {
+    expect(buildDestination(DEFAULT_MOVIE_FORMAT, { kind: 'movie', title: 'X', year: 2026, part: 2, extension: '.mkv' })).toBe(
+      'Films/X (2026) - cd2.mkv',
+    );
+  });
+});

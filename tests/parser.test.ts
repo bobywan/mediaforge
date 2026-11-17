@@ -148,3 +148,46 @@ describe('parseFilename — animes / mangas', () => {
     });
   });
 });
+
+describe('parseFilename — caractères invisibles', () => {
+  it('retire les marques de formatage Unicode (U+200E, U+FEFF…) du titre', () => {
+    expect(parseFilename('‎Des Minions et des Monstres (2026).mkv')).toMatchObject({
+      title: 'Des Minions et des Monstres',
+      year: 2026,
+    });
+    expect(parseFilename('﻿Films/‪Heat‬ (1995).mkv').title).toBe('Heat');
+  });
+});
+
+describe('parseFilename — spéciaux', () => {
+  it.each(['Special 10', 'Spécial 10', 'OAV 10', 'OVA 10'])('« %s » : saison 0, épisode 10', (tag) => {
+    expect(parseFilename(`Gurren Lagann - ${tag} - Épisode 10.mkv`)).toMatchObject({
+      title: 'Gurren Lagann',
+      kind: 'episode',
+      season: 0,
+      episodes: [10],
+    });
+  });
+
+  it('ne confond pas un titre de film avec un spécial', () => {
+    expect(parseFilename('Special 17 (1999).mkv')).toMatchObject({ title: 'Special 17', year: 1999, kind: 'movie' });
+    expect(parseFilename('Special.2000.1080p.mkv')).toMatchObject({ title: 'Special', year: 2000 });
+  });
+});
+
+describe('parseFilename — multi-disques', () => {
+  it.each([
+    ['X (2026).CD1.mkv', 1],
+    ['X (2026).cd2.mkv', 2],
+    ['X (2026) disc3.mkv', 3],
+    ['X.2026.part1.1080p.mkv', 1],
+  ])('« %s » : part %i, titre sans CD', (name, part) => {
+    expect(parseFilename(name)).toMatchObject({ title: 'X', year: 2026, part });
+  });
+
+  it('un « Part 2 » du titre (séparé par un espace) n’est pas un disque', () => {
+    const p = parseFilename('Harry Potter and the Deathly Hallows Part 2 (2011).mkv');
+    expect(p.title).toBe('Harry Potter and the Deathly Hallows Part 2');
+    expect(p.part).toBeUndefined();
+  });
+});

@@ -68,4 +68,12 @@ describe('loadConfig', () => {
     for (const v of ['-1', '1.5', 'abc', '99999']) expect(() => loadConfig({ SCAN_INTERVAL_MINUTES: v })).toThrow(/Configuration invalide/);
     for (const v of ['0', '2001', '2.5', 'abc']) expect(() => loadConfig({ SCAN_BATCH: v })).toThrow(/Configuration invalide/);
   });
+
+  it('SCAN_DRAIN : true par défaut (variable vide comprise), false = un lot par run', () => {
+    expect(loadConfig({}).scanDrain).toBe(true);
+    expect(loadConfig({ SCAN_DRAIN: '' }).scanDrain).toBe(true);
+    expect(loadConfig({ SCAN_DRAIN: 'true' }).scanDrain).toBe(true);
+    expect(loadConfig({ SCAN_DRAIN: 'false' }).scanDrain).toBe(false);
+    expect(() => loadConfig({ SCAN_DRAIN: 'peut-être' })).toThrow(/Configuration invalide/);
+  });
 });

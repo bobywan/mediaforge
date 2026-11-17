@@ -135,7 +135,20 @@ export class AnidbProvider implements MetadataProvider {
     }
     const old = this.tryParsed(); // ancien fichier, mieux que rien
     if (old) return old;
-    throw new Error(`AniDB : titres indisponibles (téléchargement du dump en échec, nouvelle tentative plus tard).`);
+    throw new Error(`AniDB : titres indisponibles (téléchargement du dump en échec : ${this.failReason() ?? 'cause inconnue'} ; nouvelle tentative plus tard).`);
+  }
+
+  /** État du dump pour GET /api/providers : fichier présent (et sa date), blocage anti-ban en cours (jusqu'à quand), dernière cause d'échec. */
+  details(): Record<string, unknown> {
+    if (!this.options.dataDir) return { dumpPresent: false, dumpMtime: null, blockedUntil: null, lastDownloadError: 'DATA_DIR non défini' };
+    const mtime = this.mtime();
+    const until = this.blockedUntil();
+    return {
+      dumpPresent: mtime !== undefined,
+      dumpMtime: mtime === undefined ? null : Math.floor(mtime),
+      blockedUntil: until > this.now ? until : null,
+      lastDownloadError: this.failReason() ?? null,
+    };
   }
 
   private mtime(): number | undefined {
@@ -182,12 +195,13 @@ export class AnidbProvider implements MetadataProvider {
     rmSync(this.failFile, { force: true });
   }
 
-  /** Mémorise l'échec sur disque (survit aux redémarrages) pour ne pas retaper AniDB en boucle. */
+  /** Mémorise l'échec sur disque (survit aux redémarrages) pour ne pas retaper AniDB en boucle : 1re ligne = fin du blocage, 2e = cause. */
   private remember(err: unknown): void {
     const wait = err instanceof HttpError && err.status < 500 ? DAY_MS : RETRY_AFTER_ERROR_MS;
     try {
       mkdirSync(path.dirname(this.file), { recursive: true });
-      writeFileSync(this.failFile, String(this.now + wait));
+      const reason = (err instanceof Error ? err.message : String(err)).replace(/\s+/g, ' ').slice(0, 200);
+      writeFileSync(this.failFile, `${this.now + wait}\n${reason}`);
     } catch {
       // Disque non inscriptible : pas de mémoire de l'échec, mais le téléchargement échouerait de même.
     }
@@ -195,10 +209,18 @@ export class AnidbProvider implements MetadataProvider {
 
   private blockedUntil(): number {
     try {
-      const until = Number(readFileSync(this.failFile, 'utf8'));
+      const until = Number(readFileSync(this.failFile, 'utf8').split('\n')[0]); // ancien format : horodatage seul
       return Number.isFinite(until) ? until : 0;
     } catch {
       return 0;
+    }
+  }
+
+  private failReason(): string | undefined {
+    try {
+      return readFileSync(this.failFile, 'utf8').split('\n')[1]?.trim() || undefined;
+    } catch {
+      return undefined;
     }
   }
 }

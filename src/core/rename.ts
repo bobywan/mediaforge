@@ -56,14 +56,18 @@ export async function pathExists(abs: string): Promise<boolean> {
   }
 }
 
-/** Déplace/renomme des vidéos à l'intérieur de la racine. N'écrase jamais un fichier existant. */
-export async function applyRenames(root: string, ops: RenameOp[]): Promise<RenameResult[]> {
+/** Déplace/renomme des vidéos à l'intérieur de la racine. N'écrase jamais un fichier existant ; refuse une source modifiée depuis moins de `minAgeMs` (téléchargement possible). */
+export async function applyRenames(root: string, ops: RenameOp[], minAgeMs = 0): Promise<RenameResult[]> {
   const results: RenameResult[] = [];
   for (const op of ops) {
     try {
       const source = await resolveInRoot(root, op.from);
-      if (!(await stat(source.abs)).isFile() || !isVideo(source.abs)) {
+      const st = await stat(source.abs);
+      if (!st.isFile() || !isVideo(source.abs)) {
         throw new LibraryPathError('La source doit être un fichier vidéo.', 400);
+      }
+      if (minAgeMs > 0 && Date.now() - st.mtimeMs < minAgeMs) {
+        throw new LibraryPathError(`Fichier modifié il y a moins de ${Math.round(minAgeMs / 60_000)} min : téléchargement peut-être en cours.`, 400);
       }
       if (!isVideo(op.to)) throw new LibraryPathError('La destination doit garder une extension vidéo.', 400);
       const dest = await resolveNewPath(root, op.to);

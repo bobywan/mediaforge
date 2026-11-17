@@ -24,8 +24,10 @@ Portainer → Stacks → Add stack → **Repository**
 | `OMDB_API_KEY` | optionnel |
 | `OMDB_DAILY_LIMIT` | requêtes OMDb réelles par jour UTC (défaut `1000`) ; au-delà, OMDb est en pause jusqu'à minuit UTC |
 | `ANIDB_CLIENT` / `ANIDB_CLIENT_VERSION` | optionnel : active AniDB (dump des titres, 1 téléchargement par 24 h dans `/data`) ; ex. `mediaforgeboby` / `1` |
-| `SCAN_INTERVAL_MINUTES` | scan automatique de la bibliothèque, en minutes (défaut `0` = désactivé) |
-| `SCAN_BATCH` | fichiers vérifiés par scan (défaut `200`) |
+| `SCAN_INTERVAL_MINUTES` | scan automatique de la bibliothèque, en minutes (défaut `60` dans le compose ; `0` = désactivé) |
+| `SCAN_MIN_AGE_MINUTES` | fichier modifié depuis moins de N minutes ignoré (téléchargement en cours), défaut `10`, `0` = désactivé |
+| `SCAN_BATCH` | fichiers vérifiés par lot (défaut `200`, unité de commit et de reprise) |
+| `SCAN_DRAIN` | `true` (défaut) : un scan enchaîne les lots jusqu'à épuisement ; `false` : un lot par scan |
 
 ## 4. Deploy the stack
 L'image est construite sur le NAS (premier build : quelques minutes). Vérification : `http://IP_DU_NAS:3000/api/health` renvoie `{"status":"ok"}`.

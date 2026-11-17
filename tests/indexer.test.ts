@@ -67,7 +67,7 @@ async function setup(files: string[], env: Record<string, string> = {}) {
   const index = new LibraryIndex(db);
   const registry = fakeRegistry(probe);
   const config = (extra: Record<string, string> = {}): Config =>
-    loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root, ...env, ...extra });
+    loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root, SCAN_MIN_AGE_MINUTES: '0', ...env, ...extra });
   const indexer = new Indexer(index, registry, config(), log);
   const run = async (i: Indexer = indexer) => {
     expect(i.start()).toBe(true);
@@ -107,10 +107,67 @@ describe('Indexer', () => {
     expect((await stat(path.join(t.root, 'vrac/Heat.1995.1080p.mkv'))).isFile()).toBe(true);
   });
 
-  it('destination déjà occupée : conflict', async () => {
+  it('destination déjà occupée par un fichier bien nommé : duplicate (l’autre reste ok)', async () => {
     const t = await setup(['Films/Heat (1995).mkv', 'vrac/Heat.1995.1080p.mkv']);
     await t.run();
-    expect(t.states()).toEqual({ 'Films/Heat (1995).mkv': 'ok', 'vrac/Heat.1995.1080p.mkv': 'conflict' });
+    expect(t.states()).toEqual({ 'Films/Heat (1995).mkv': 'ok', 'vrac/Heat.1995.1080p.mkv': 'duplicate' });
+    expect(t.index.list('duplicate', undefined, 10).items).toEqual([
+      expect.objectContaining({
+        source: 'vrac/Heat.1995.1080p.mkv',
+        status: 'duplicate',
+        destination: 'Films/Heat (1995).mkv',
+        message: 'Même destination que Films/Heat (1995).mkv',
+        duplicateOf: ['Films/Heat (1995).mkv'],
+      }),
+    ]);
+  });
+
+  it('doublon entre lots et run différents : deux à renommer vers la même destination deviennent tous deux duplicate', async () => {
+    const t = await setup(['a/Heat.1995.mkv', 'b/Heat.1995.720p.mkv'], { SCAN_BATCH: '1', SCAN_DRAIN: 'false' });
+    await t.run();
+    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'to_rename', 'b/Heat.1995.720p.mkv': 'pending' });
+    await t.run();
+    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'duplicate', 'b/Heat.1995.720p.mkv': 'duplicate' });
+    const items = t.index.list('duplicate', undefined, 10).items;
+    expect(items.map((i) => [i.source, i.duplicateOf])).toEqual([
+      ['a/Heat.1995.mkv', ['b/Heat.1995.720p.mkv']],
+      ['b/Heat.1995.720p.mkv', ['a/Heat.1995.mkv']],
+    ]);
+  });
+
+  it('extension différente (.mkv / .mp4) : même film, donc duplicate', async () => {
+    const t = await setup(['Films/Aladdin (1992).mkv', 'vrac/Aladdin.1992.mp4']);
+    await t.run();
+    expect(t.states()).toEqual({ 'Films/Aladdin (1992).mkv': 'ok', 'vrac/Aladdin.1992.mp4': 'duplicate' });
+  });
+
+  it('CD1 / CD2 : destinations distinctes (- cd1 / - cd2), jamais duplicate', async () => {
+    const t = await setup(['Films/X (2026).CD1.mkv', 'Films/X (2026).CD2.mkv']);
+    await t.run();
+    expect(t.row('Films/X (2026).CD1.mkv')).toMatchObject({ state: 'to_rename', destination: 'Films/X (2026) - cd1.mkv' });
+    expect(t.row('Films/X (2026).CD2.mkv')).toMatchObject({ state: 'to_rename', destination: 'Films/X (2026) - cd2.mkv' });
+  });
+
+  it('ignorer un doublon dissout le groupe : l’autre est re-vérifié et redevient to_rename', async () => {
+    const t = await setup(['a/Heat.1995.mkv', 'b/Heat.1995.720p.mkv']);
+    await t.run();
+    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'duplicate', 'b/Heat.1995.720p.mkv': 'duplicate' });
+    expect(t.index.setIgnored(['b/Heat.1995.720p.mkv'], true)).toBe(1);
+    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'pending', 'b/Heat.1995.720p.mkv': 'ignored' });
+    await t.run();
+    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'to_rename', 'b/Heat.1995.720p.mkv': 'ignored' });
+    // dé-ignorer : le groupe se reforme au run suivant
+    t.index.setIgnored(['b/Heat.1995.720p.mkv'], false);
+    await t.run();
+    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'duplicate', 'b/Heat.1995.720p.mkv': 'duplicate' });
+  });
+
+  it('fichier supprimé du disque : son doublon est libéré au run suivant', async () => {
+    const t = await setup(['Films/Heat (1995).mkv', 'vrac/Heat.1995.mkv']);
+    await t.run();
+    await rm(path.join(t.root, 'Films/Heat (1995).mkv'));
+    await t.run(); // purge puis re-vérification dans le même run
+    expect(t.states()).toEqual({ 'vrac/Heat.1995.mkv': 'to_rename' });
   });
 
   it('score < 0.6 : jamais ok', async () => {
@@ -178,8 +235,8 @@ describe('Indexer', () => {
     expect(t.indexer.lastError).toBeNull();
   });
 
-  it('SCAN_BATCH respecté : le reste attend le run suivant', async () => {
-    const t = await setup(['a/A.1991.mkv', 'a/B.1992.mkv', 'a/C.1993.mkv', 'a/D.1994.mkv', 'a/E.1995.mkv'], { SCAN_BATCH: '2' });
+  it('SCAN_DRAIN=false : un lot par run, le reste attend le run suivant', async () => {
+    const t = await setup(['a/A.1991.mkv', 'a/B.1992.mkv', 'a/C.1993.mkv', 'a/D.1994.mkv', 'a/E.1995.mkv'], { SCAN_BATCH: '2', SCAN_DRAIN: 'false' });
     const pending = () => Object.values(t.states()).filter((s) => s === 'pending').length;
     await t.run();
     expect(pending()).toBe(3);
@@ -187,6 +244,114 @@ describe('Indexer', () => {
     expect(pending()).toBe(1);
     await t.run();
     expect(pending()).toBe(0);
+  });
+
+  describe('SCAN_MIN_AGE_MINUTES', () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    const age = (root: string, file: string, minutes: number) => utimes(path.join(root, file), ago(minutes), ago(minutes));
+
+    it('fichier trop récent : reste pending, aucun appel fournisseur, compté dans tooRecent ; vérifié une fois assez vieux', async () => {
+      const t = await setup(['vrac/Alien.1979.mkv', 'vrac/Heat.1995.mkv'], { SCAN_MIN_AGE_MINUTES: '10' });
+      await age(t.root, 'vrac/Alien.1979.mkv', 60); // Heat.1995.mkv vient d'être écrit
+      await t.run();
+      expect(t.states()).toEqual({ 'vrac/Alien.1979.mkv': 'to_rename', 'vrac/Heat.1995.mkv': 'pending' });
+      expect(t.index.counts()).toMatchObject({ pending: 1, to_rename: 1, no_match: 0 });
+      expect(t.indexer.tooRecent).toBe(1);
+      expect(t.indexer.progress).toMatchObject({ found: 2, toVerify: 1, done: 1 });
+      expect(t.indexer.lastError).toBeNull();
+      const calls = t.probe.calls;
+      await age(t.root, 'vrac/Heat.1995.mkv', 11);
+      await t.run();
+      expect(t.states()).toEqual({ 'vrac/Alien.1979.mkv': 'to_rename', 'vrac/Heat.1995.mkv': 'to_rename' });
+      expect(t.indexer.tooRecent).toBe(0);
+      expect(t.probe.calls).toBeGreaterThan(calls);
+    });
+
+    it('lot composé uniquement de fichiers trop récents : le run s’arrête proprement, sans boucle ni erreur', async () => {
+      const t = await setup(['a/A.1991.mkv', 'a/B.1992.mkv', 'a/C.1993.mkv'], { SCAN_MIN_AGE_MINUTES: '10', SCAN_BATCH: '1' });
+      await t.run();
+      expect(Object.values(t.states())).toEqual(['pending', 'pending', 'pending']);
+      expect(t.probe.calls).toBe(0);
+      expect(t.indexer.tooRecent).toBe(3);
+      expect(t.indexer.lastError).toBeNull();
+      expect(t.indexer.progress).toMatchObject({ phase: null, toVerify: 0, done: 0 });
+    });
+
+    it('les fichiers trop récents ne prennent pas la place du lot : un fichier mûr qui les suit est vérifié', async () => {
+      const t = await setup(['a/A.1991.mkv', 'b/B.1992.mkv'], { SCAN_MIN_AGE_MINUTES: '10', SCAN_BATCH: '1' });
+      await age(t.root, 'b/B.1992.mkv', 60);
+      await t.run();
+      expect(t.states()).toEqual({ 'a/A.1991.mkv': 'pending', 'b/B.1992.mkv': 'to_rename' });
+    });
+
+    it('un fichier déjà vérifié puis modifié repasse pending tant qu’il est trop récent', async () => {
+      const t = await setup(['vrac/Heat.1995.mkv'], { SCAN_MIN_AGE_MINUTES: '10' });
+      await age(t.root, 'vrac/Heat.1995.mkv', 60);
+      await t.run();
+      expect(t.row('vrac/Heat.1995.mkv')?.state).toBe('to_rename');
+      await writeFile(path.join(t.root, 'vrac/Heat.1995.mkv'), 'plus gros'); // le téléchargement continue : mtime et taille changent
+      await t.run();
+      expect(t.row('vrac/Heat.1995.mkv')?.state).toBe('pending');
+      expect(t.indexer.tooRecent).toBe(1);
+    });
+
+    it('0 = désactivé : un fichier tout juste écrit est vérifié', async () => {
+      const t = await setup(['vrac/Heat.1995.mkv'], { SCAN_MIN_AGE_MINUTES: '0' });
+      await t.run();
+      expect(t.row('vrac/Heat.1995.mkv')?.state).toBe('to_rename');
+      expect(t.indexer.tooRecent).toBe(0);
+    });
+  });
+
+  it('drain (défaut) : un run enchaîne les lots de SCAN_BATCH jusqu’à épuisement, un commit par lot', async () => {
+    const t = await setup(['a/A.1991.mkv', 'a/B.1992.mkv', 'a/C.1993.mkv', 'a/D.1994.mkv', 'a/E.1995.mkv'], { SCAN_BATCH: '2' });
+    const seen: number[] = [];
+    const resolve = t.index.resolve.bind(t.index);
+    t.index.resolve = (results, fmt) => {
+      resolve(results, fmt);
+      seen.push(t.indexer.progress.done);
+    };
+    await t.run();
+    expect(Object.values(t.states())).toEqual(Array(5).fill('to_rename'));
+    expect(seen).toEqual([0, 2, 4]); // done est incrémenté après chaque commit : visible entre deux lots
+    expect(t.indexer.progress).toMatchObject({ phase: null, found: 5, toVerify: 5, done: 5 });
+  });
+
+  it('drain : une erreur fournisseur arrête le run, les fichiers restent pending (jamais no_match)', async () => {
+    const t = await setup(['a/A.1991.mkv', 'a/B.1992.mkv', 'a/C.1993.mkv', 'a/D.1994.mkv'], { SCAN_BATCH: '2' });
+    const search = t.registry.get('tmdb')!.search;
+    let calls = 0;
+    for (const id of ['tmdb', 'tvmaze'] as const) {
+      const p = t.registry.get(id)!;
+      p.search = async (q) => {
+        if (++calls > 2) throw new Error('boom'); // 2e lot : fournisseurs en panne
+        return search(q);
+      };
+    }
+    await t.run();
+    expect(Object.values(t.states()).sort()).toEqual(['pending', 'pending', 'to_rename', 'to_rename']);
+    expect(t.indexer.lastError).toMatch(/fournisseur/i);
+    expect(t.indexer.progress).toMatchObject({ toVerify: 4, done: 2 });
+  });
+
+  it('drain : stop() entre deux lots arrête le run proprement', async () => {
+    const t = await setup(['a/A.1991.mkv', 'a/B.1992.mkv', 'a/C.1993.mkv'], { SCAN_BATCH: '1' });
+    const resolve = t.index.resolve.bind(t.index);
+    t.index.resolve = (results, fmt) => {
+      resolve(results, fmt);
+      void t.indexer.stop();
+    };
+    expect(t.indexer.start()).toBe(true);
+    await t.indexer.idle();
+    expect(Object.values(t.states()).filter((s) => s === 'pending')).toHaveLength(2);
+  });
+
+  it('drain : un lot qui ne réduit pas pending arrête le run au lieu de boucler', async () => {
+    const t = await setup(['a/A.1991.mkv', 'a/B.1992.mkv'], { SCAN_BATCH: '1' });
+    let batches = 0;
+    t.index.resolve = () => void batches++; // verdict jamais enregistré : les lignes restent pending
+    await t.run();
+    expect(batches).toBe(1);
   });
 
   it('chemins disparus nettoyés après un parcours complet', async () => {
@@ -317,7 +482,7 @@ describe('API /api/index', () => {
     const root = await tree(files);
     const cache = new ApiCache(':memory:');
     app = await buildApp({
-      config: loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root }),
+      config: loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root, SCAN_MIN_AGE_MINUTES: '0' }),
       registry: fakeRegistry(probe),
       cache,
     });
@@ -335,14 +500,15 @@ describe('API /api/index', () => {
 
   it('scan 202 { started }, status, items', async () => {
     const t = await appWith(['Films/Heat (1995).mkv', 'vrac/Alien.1979.mkv', 'vrac/Heat.1995.mkv']);
-    expect((await t.status()).counts).toEqual({ pending: 0, ok: 0, to_rename: 0, no_match: 0, conflict: 0, ignored: 0 });
+    expect((await t.status()).counts).toEqual({ pending: 0, ok: 0, to_rename: 0, no_match: 0, conflict: 0, duplicate: 0, ignored: 0 });
     expect(await t.status()).toMatchObject({ phase: null, found: 0, toVerify: 0, startedAt: null, updatedAt: null });
     const res = await t.scan();
     expect(res.statusCode).toBe(202);
     expect(res.json()).toEqual({ started: true });
     const st = await t.status();
-    expect(st).toMatchObject({ running: false, counts: { ok: 1, to_rename: 1, conflict: 1 }, lastError: null });
+    expect(st).toMatchObject({ running: false, counts: { ok: 1, to_rename: 1, duplicate: 1 }, lastError: null, done: 3 });
     expect(st.lastRunAt).toBeTypeOf('number');
+    expect(st.tooRecent).toBe(0);
     expect(st).toMatchObject({ phase: null, found: 3, toVerify: 3, startedAt: expect.any(Number), updatedAt: expect.any(Number) });
 
     const list = (await app.inject({ url: '/api/index/items?state=to_rename' })).json();
@@ -357,8 +523,19 @@ describe('API /api/index', () => {
       ],
       next: null,
     });
-    const conflict = (await app.inject({ url: '/api/index/items?state=conflict' })).json();
-    expect(conflict.items[0]).toMatchObject({ source: 'vrac/Heat.1995.mkv', status: 'conflict', destination: 'Films/Heat (1995).mkv' });
+    const dup = (await app.inject({ url: '/api/index/items?state=duplicate' })).json();
+    expect(dup.items).toEqual([
+      expect.objectContaining({
+        source: 'vrac/Heat.1995.mkv',
+        status: 'duplicate',
+        destination: 'Films/Heat (1995).mkv',
+        message: 'Même destination que Films/Heat (1995).mkv',
+        duplicateOf: ['Films/Heat (1995).mkv'],
+      }),
+    ]);
+    // un doublon ignoré sort du groupe
+    await app.inject({ method: 'POST', url: '/api/index/ignore', payload: { paths: ['vrac/Heat.1995.mkv'] } });
+    expect((await t.status()).counts).toMatchObject({ duplicate: 0, ignored: 1, ok: 1 });
   });
 
   it('un 2e POST pendant un run renvoie started:false', async () => {
@@ -467,7 +644,7 @@ describe('API /api/index', () => {
     );
     const cache = new ApiCache(':memory:');
     const close = vi.spyOn(cache, 'close');
-    app = await buildApp({ config: loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root }), registry: slow, cache });
+    app = await buildApp({ config: loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root, SCAN_MIN_AGE_MINUTES: '0' }), registry: slow, cache });
     expect((await app.inject({ method: 'POST', url: '/api/index/scan' })).json()).toEqual({ started: true });
     await inSearch;
     let closed = false;
@@ -488,7 +665,7 @@ describe('API /api/index', () => {
     legacy.close();
     const probe: Probe = { calls: 0, fail: false };
     const boot = async () => {
-      const a = await buildApp({ config: loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root }), registry: fakeRegistry(probe), cache: new ApiCache(file) });
+      const a = await buildApp({ config: loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root, SCAN_MIN_AGE_MINUTES: '0' }), registry: fakeRegistry(probe), cache: new ApiCache(file) });
       await a.inject({ method: 'POST', url: '/api/index/scan' });
       for (let i = 0; i < 200 && (await a.inject({ url: '/api/index/status' })).json().running; i++) await new Promise((r) => setTimeout(r, 5));
       const counts = (await a.inject({ url: '/api/index/status' })).json().counts;
@@ -525,5 +702,43 @@ describe('API /api/index', () => {
       expect(res.json()).toHaveProperty('error');
     }
     expect((await app.inject({ url: '/api/health' })).statusCode).toBe(200);
+  });
+});
+
+describe('LibraryIndex : états conflict / duplicate sur une base existante', () => {
+  const row = (db: DatabaseSync, path: string, state: string, destination: string | null) =>
+    db
+      .prepare("INSERT INTO files (path, size, mtime, state, destination, fmt_hash) VALUES (?, 1, 1, ?, ?, 'f')")
+      .run(path, state, destination);
+
+  it('base d’avant (lignes to_rename qui partagent une destination) : markDuplicates les classe sans rien perdre', () => {
+    const db = new DatabaseSync(':memory:');
+    new LibraryIndex(db); // schéma tel qu'avant : aucune colonne ajoutée, l'état est un simple TEXT
+    row(db, 'a/A.mkv', 'to_rename', 'Films/Z (2020).mkv');
+    row(db, 'b/B.mkv', 'to_rename', 'films/z (2020).MKV');
+    row(db, 'c/C.mkv', 'to_rename', 'Films/Autre (2020).mkv');
+    row(db, 'd/D.mkv', 'conflict', 'Films/Existe (2020).mkv');
+    const index = new LibraryIndex(db);
+    index.markDuplicates();
+    expect(index.counts()).toMatchObject({ duplicate: 2, to_rename: 1, conflict: 1 });
+    expect(index.list('duplicate', undefined, 10).items.map((i) => [i.source, i.destination, i.duplicateOf])).toEqual([
+      ['a/A.mkv', 'Films/Z (2020).mkv', ['b/B.mkv']],
+      ['b/B.mkv', 'films/z (2020).MKV', ['a/A.mkv']],
+    ]);
+    expect(index.list('conflict', undefined, 10).items).toEqual([
+      expect.objectContaining({ source: 'd/D.mkv', status: 'conflict', destination: 'Films/Existe (2020).mkv' }),
+    ]);
+    index.markDuplicates(); // idempotent
+    expect(index.counts()).toMatchObject({ duplicate: 2, to_rename: 1 });
+  });
+
+  it('no_match et pending ne revendiquent aucune destination', () => {
+    const db = new DatabaseSync(':memory:');
+    const index = new LibraryIndex(db);
+    row(db, 'a/A.mkv', 'to_rename', 'Films/Z.mkv');
+    row(db, 'b/B.mkv', 'no_match', 'Films/Z.mkv');
+    row(db, 'c/C.mkv', 'pending', null);
+    index.markDuplicates();
+    expect(index.counts()).toMatchObject({ duplicate: 0, to_rename: 1, no_match: 1, pending: 1 });
   });
 });

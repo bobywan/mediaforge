@@ -3,11 +3,14 @@ import {
   ANIME_EPISODE,
   AUDIO_CODEC,
   FLAGS,
+  INVISIBLE,
   NXNN,
+  PART,
   RESOLUTION,
   SEASON_EPISODE,
   SEASON_ONLY,
   SOURCE,
+  SPECIAL_EPISODE,
   VIDEO_CODEC,
   VIDEO_EXTENSIONS,
   YEAR,
@@ -60,6 +63,10 @@ function findEpisode(norm: string, hasGroup: boolean): EpisodeInfo | undefined {
   const nx = NXNN.exec(norm);
   if (nx) return { index: nx.index, season: Number(nx[1]), episodes: [Number(nx[2])] };
 
+  // shortcut: « Special N » exige un titre avant (sinon « Special 17 (1999) » est un film) ; pas de numérotation absolue des spéciaux.
+  const sp = SPECIAL_EPISODE.exec(norm);
+  if (sp && norm.slice(0, sp.index).trim() !== '') return { index: sp.index, season: 0, episodes: [Number(sp[1])] };
+
   if (hasGroup) {
     const anime = ANIME_EPISODE.exec(norm);
     const digits = anime?.[1] ?? '';
@@ -76,7 +83,8 @@ function findEpisode(norm: string, hasGroup: boolean): EpisodeInfo | undefined {
 
 /** Analyse un nom de fichier (ou un chemin) et en extrait les informations de média. */
 export function parseFilename(input: string): ParsedMedia {
-  const name = input.split(/[\\/]/).pop() ?? input;
+  const clean = input.replace(INVISIBLE, '');
+  const name = clean.split(/[\\/]/).pop() ?? clean;
 
   let base = name;
   let extension: string | undefined;
@@ -94,6 +102,13 @@ export function parseFilename(input: string): ParsedMedia {
   if (lead) {
     releaseGroup = lead[1]?.trim();
     work = ' '.repeat(lead[0].length) + work.slice(lead[0].length);
+  }
+  // shortcut: « part1 » accolé uniquement ; « Part.1 » ou « Part 1 » restent dans le titre (faux négatif voulu plutôt que de manger un titre).
+  let part: number | undefined;
+  const pm = PART.exec(work);
+  if (pm) {
+    part = Number(pm[1]);
+    work = work.slice(0, pm.index) + ' '.repeat(pm[0].length) + work.slice(pm.index + pm[0].length);
   }
   const crc = /\[([0-9A-Fa-f]{8})\]/.exec(base)?.[1]?.toUpperCase();
   const norm = work.replace(/[._[\]()]/g, ' ');
@@ -151,6 +166,7 @@ export function parseFilename(input: string): ParsedMedia {
 
   const parsed: ParsedMedia = { raw: input, title, episodes: episode?.episodes ?? [], kind, tags };
   if (year !== undefined) parsed.year = year;
+  if (part !== undefined) parsed.part = part;
   if (season !== undefined) parsed.season = season;
   if (resolution) parsed.resolution = canonResolution(resolution);
   if (source) parsed.source = canonSource(source);

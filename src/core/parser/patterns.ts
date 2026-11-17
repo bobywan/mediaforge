@@ -21,3 +21,10 @@ export const SEASON_ONLY = /\bS(\d{1,2})\b/i;
 export const ANIME_EPISODE = / - +(\d{1,4})(?:v\d)?(?= |$)/;
 
 export const YEAR = /\b(19\d{2}|20\d{2})\b/g;
+
+/** Marques de formatage invisibles (LRM/RLM, ZWSP, embeddings bidi, word joiner, BOM) qui s'invitent dans les noms copiés-collés. */
+export const INVISIBLE = /[​-‏‪-‮⁠﻿]/g;
+/** Épisode spécial : « Special 10 », « Spécial 10 », « OAV 10 », « OVA 10 » (saison 0). */
+export const SPECIAL_EPISODE = /\b(?:sp[eé]cial|oav|ova)\s*(\d{1,3})\b/i;
+/** Disque ou partie accolés au numéro : cd1, disc2, part1. « Part 2 » avec espace reste dans le titre. */
+export const PART = /(?<=^|[\s._([-])(?:cd|dis[ck]|part)(\d{1,2})(?=$|[\s._)\]-])/i;

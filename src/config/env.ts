@@ -17,6 +17,10 @@ const schema = z.object({
   // Max 7 jours : au-delà de 2^31 ms, setInterval se déclencherait en boucle.
   SCAN_INTERVAL_MINUTES: z.coerce.number().int().min(0).max(10080).default(0),
   SCAN_BATCH: z.coerce.number().int().min(1).max(2000).default(200),
+  // Variable vide = valeur par défaut (true).
+  SCAN_DRAIN: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['true', 'false']).default('true')),
+  // Variable vide = valeur par défaut (10). Max 7 jours. 0 = désactivé.
+  SCAN_MIN_AGE_MINUTES: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(0).max(10080).default(10)),
   PUBLIC_DIR: optionalString,
   MOVIE_FORMAT: optionalString,
   EPISODE_FORMAT: optionalString,
@@ -40,6 +44,10 @@ export interface Config {
   /** 0 = scan automatique désactivé. */
   scanIntervalMinutes: number;
   scanBatch: number;
+  /** true : un run enchaîne les lots de `scanBatch` jusqu'à épuisement des fichiers à vérifier ; false : un seul lot par run. */
+  scanDrain: boolean;
+  /** Un fichier modifié depuis moins de ce délai (minutes) n'est ni vérifié ni renommé : il est peut-être encore en cours de téléchargement. 0 = désactivé. */
+  scanMinAgeMinutes: number;
   publicDir: string | undefined;
   movieFormat: string;
   episodeFormat: string;
@@ -68,6 +76,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxScanDepth: e.MAX_SCAN_DEPTH,
     scanIntervalMinutes: e.SCAN_INTERVAL_MINUTES,
     scanBatch: e.SCAN_BATCH,
+    scanDrain: e.SCAN_DRAIN === 'true',
+    scanMinAgeMinutes: e.SCAN_MIN_AGE_MINUTES,
     publicDir: e.PUBLIC_DIR,
     movieFormat: e.MOVIE_FORMAT ?? DEFAULT_MOVIE_FORMAT,
     episodeFormat: e.EPISODE_FORMAT ?? DEFAULT_EPISODE_FORMAT,

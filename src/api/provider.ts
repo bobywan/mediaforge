@@ -35,6 +35,8 @@ export interface MetadataProvider {
   supports(kind: MediaKind): boolean;
   search(query: SearchQuery): Promise<MediaMatch[]>;
   getEpisode?(seriesId: string, season: number, episode: number): Promise<EpisodeDetails | null>;
+  /** État propre au fournisseur, exposé tel quel par GET /api/providers (ex. le dump AniDB). */
+  details?(): Record<string, unknown>;
 }
 
 export class ProviderNotConfiguredError extends Error {

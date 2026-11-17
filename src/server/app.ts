@@ -50,7 +50,7 @@ export async function buildApp({ config, registry, cache }: AppOptions): Promise
       anidbClient: config.anidbClient,
       anidbClientVersion: config.anidbClientVersion,
       dataDir: config.dataDir,
-    }, cache);
+    }, cache, app.log);
 
   registerHealthRoutes(app);
   registerParseRoutes(app);

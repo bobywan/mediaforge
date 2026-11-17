@@ -11,13 +11,15 @@ import { matchFilename, type Logger, type SearchCache } from './matchService.js'
 export const REVIEW_THRESHOLD = 0.6;
 const CONCURRENCY = 4;
 
-export type PlanStatus = 'ready' | 'review' | 'unchanged' | 'conflict' | 'no-match' | 'error' | 'ignored';
+export type PlanStatus = 'ready' | 'review' | 'unchanged' | 'conflict' | 'duplicate' | 'no-match' | 'error' | 'ignored';
 
 export interface PlanItem {
   source: string;
   status: PlanStatus;
   destination?: string;
   message?: string;
+  /** Index uniquement (`duplicate`) : les autres fichiers du groupe qui visent la même destination. */
+  duplicateOf?: string[];
   match?: { provider: ProviderId; id: string; title: string; year?: number; score: number };
 }
 
@@ -68,6 +70,7 @@ async function planOne(
       title: best.title,
       year: best.year ?? parsed.year,
       season: parsed.season,
+      part: parsed.part,
       episodes: parsed.episodes,
       episodeTitle: outcome.episodes.map((e) => e.title).filter(Boolean).join(' & ') || undefined,
       extension: path.posix.extname(source),

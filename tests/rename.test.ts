@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -41,11 +41,19 @@ beforeAll(async () => {
   await writeFile(path.join(root, 'vrac', 'b.mkv'), 'b');
   await symlink(path.join(tmp, 'dehors'), path.join(root, 'lien'));
   const registry = new ProviderRegistry(['tmdb', 'tvmaze', 'anidb', 'omdb'].map((i) => fake(i as ProviderId)));
-  app = await buildApp({ config: loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root }), registry });
+  app = await buildApp({ config: loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root, SCAN_MIN_AGE_MINUTES: '0' }), registry });
 });
 afterAll(() => app.close());
 
 describe('applyRenames', () => {
+  it('refuse un fichier modifié depuis moins de minAgeMs, sans le déplacer', async () => {
+    const [young] = await applyRenames(root, [{ from: 'vrac/a.mkv', to: 'Trop/Tot/a.mkv' }], 3_600_000);
+    expect(young).toMatchObject({ status: 'error', error: expect.stringContaining('moins de 60 min') });
+    expect(await readFile(path.join(root, 'vrac/a.mkv'), 'utf8')).toBe('a');
+    const [old] = await applyRenames(root, [{ from: 'vrac/a.mkv', to: 'vrac/a.mkv' }], 0);
+    expect(old).toMatchObject({ status: 'skipped' });
+  });
+
   it('déplace, crée les dossiers, refuse d’écraser', async () => {
     const [ok] = await applyRenames(root, [{ from: 'vrac/a.mkv', to: 'Neuf/Sous/a.mkv' }]);
     expect(ok?.status).toBe('renamed');
@@ -126,5 +134,25 @@ describe('API /api/rename', () => {
   it('validation du corps', async () => {
     const res = await app.inject({ method: 'POST', url: '/api/rename/apply', payload: { operations: [] } });
     expect(res.statusCode).toBe(400);
+  });
+});
+
+describe('API /api/rename/apply : SCAN_MIN_AGE_MINUTES', () => {
+  it('refuse de déplacer un fichier trop récent (téléchargement possible), l’accepte une fois vieilli', async () => {
+    const dir = await mkdtemp(path.join(tmp, 'age-'));
+    await writeFile(path.join(dir, 'Heat.1995.mkv'), 'film');
+    const strict = await buildApp({ config: loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: dir, SCAN_MIN_AGE_MINUTES: '10' }) });
+    try {
+      const ops = [{ from: 'Heat.1995.mkv', to: 'Films/Heat (1995).mkv' }];
+      const res = await strict.inject({ method: 'POST', url: '/api/rename/apply', payload: { operations: ops } });
+      expect(res.json().results[0]).toMatchObject({ status: 'error', error: expect.stringContaining('10 min') });
+      expect((await stat(path.join(dir, 'Heat.1995.mkv'))).isFile()).toBe(true);
+      const old = new Date(Date.now() - 3_600_000);
+      await utimes(path.join(dir, 'Heat.1995.mkv'), old, old);
+      const ok = await strict.inject({ method: 'POST', url: '/api/rename/apply', payload: { operations: ops } });
+      expect(ok.json().results[0].status).toBe('renamed');
+    } finally {
+      await strict.close();
+    }
   });
 });

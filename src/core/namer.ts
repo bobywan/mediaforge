@@ -8,6 +8,8 @@ export interface NameInput {
   season?: number | undefined;
   episodes?: number[] | undefined;
   episodeTitle?: string | undefined;
+  /** Disque/partie : ajoute « - cdN » avant l'extension (Plex/Jellyfin). */
+  part?: number | undefined;
   /** Extension avec le point (ex. `.mkv`), ou chaîne vide. */
   extension: string;
 }
@@ -69,7 +71,8 @@ export function buildDestination(format: string, input: NameInput): string {
   if (segments.length === 0) throw new Error('Gabarit de nommage invalide : nom vide.');
 
   const last = segments.length - 1;
+  const part = input.part === undefined ? '' : ` - cd${input.part}`;
   return segments
-    .map((s, i) => (i === last ? s.slice(0, MAX_SEGMENT) + input.extension : s.slice(0, MAX_SEGMENT)))
+    .map((s, i) => (i === last ? s.slice(0, MAX_SEGMENT) + part + input.extension : s.slice(0, MAX_SEGMENT)))
     .join('/');
 }

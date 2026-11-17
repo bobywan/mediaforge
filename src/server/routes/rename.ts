@@ -56,7 +56,7 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
       },
     },
     async (request) => {
-      const results = await applyRenames(config.mediaRoot, request.body.operations);
+      const results = await applyRenames(config.mediaRoot, request.body.operations, config.scanMinAgeMinutes * 60_000);
       const done = results.filter((r) => r.status === 'renamed');
       request.log.info({ renamed: done.length, total: results.length }, 'Renommage appliqué');
       try {

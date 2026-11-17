@@ -6,6 +6,8 @@ export interface ParsedMedia {
   title: string;
   year?: number;
   season?: number;
+  /** Numéro de disque/partie (CD1, disc2, part1) d'un média coupé en plusieurs fichiers. */
+  part?: number;
   /** Numéros d'épisodes (plusieurs pour S01E01E02 ou S01E01-E03). Vide pour un film ou une saison entière. */
   episodes: number[];
   kind: MediaKind;

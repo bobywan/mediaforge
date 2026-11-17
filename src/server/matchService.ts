@@ -43,8 +43,11 @@ async function search(
     return { error: { status: 400, message: `Fournisseur « ${requested} » indisponible ou non configuré.` } };
   }
   try {
-    return { provider: provider.id, raw: await provider.search(query) };
+    const raw = await provider.search(query);
+    registry.record(provider.id);
+    return { provider: provider.id, raw };
   } catch (err) {
+    registry.record(provider.id, err);
     log.warn({ err, provider: requested }, 'Recherche en erreur');
     return { error: { status: 502, message: `Le fournisseur « ${requested} » a échoué.` } };
   }

@@ -11,6 +11,8 @@ export function registerProviderRoutes(app: FastifyInstance, registry: ProviderR
       label: p.label,
       configured: p.isConfigured(),
       kinds: KINDS.filter((k) => p.supports(k)),
+      ...registry.healthOf(p.id),
+      details: p.details?.() ?? null,
     })),
   );
 }
