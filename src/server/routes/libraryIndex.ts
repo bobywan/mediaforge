@@ -33,6 +33,7 @@ export function registerLibraryIndexRoutes(app: FastifyInstance, index: LibraryI
     counts: index.counts(),
     lastRunAt: indexer.lastRunAt,
     lastError: indexer.lastError,
+    ...indexer.progress,
   }));
 
   app.get<{ Querystring: { state: 'to_rename' | 'no_match' | 'conflict' | 'ignored'; cursor?: string; limit: number } }>(

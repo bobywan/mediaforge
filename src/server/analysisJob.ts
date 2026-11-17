@@ -47,6 +47,11 @@ export class AnalysisJob {
   private total = 0;
   private done = 0;
   private error: string | null = null;
+  // Preuve de vie pour l'UI : fichier en cours et horodatages (ms epoch).
+  private currentFile: string | null = null;
+  private startedAt: number | null = null;
+  private updatedAt: number | null = null;
+  private finishedAt: number | null = null;
 
   constructor(
     private readonly registry: ProviderRegistry,
@@ -63,6 +68,9 @@ export class AnalysisJob {
     this.total = 0;
     this.done = 0;
     this.error = null;
+    this.currentFile = null;
+    this.startedAt = this.updatedAt = Date.now();
+    this.finishedAt = null;
     this.current = this.run(input).finally(() => {
       this.current = undefined;
     });
@@ -96,6 +104,10 @@ export class AnalysisJob {
       done: this.done,
       scanning: this.scanning,
       error: this.error,
+      current: this.currentFile,
+      startedAt: this.startedAt,
+      updatedAt: this.updatedAt,
+      finishedAt: this.finishedAt,
       // Borné : un `after` périmé (nouveau job, moins de lignes) ne doit pas dépasser la fin.
       nextSeq: Math.min(after, this.rows.length) + items.length,
       items,
@@ -113,6 +125,7 @@ export class AnalysisJob {
           if (this.stopRequested) return;
           const page = await scanVideos(this.config.mediaRoot, dir, { cursor, limit: MAX_SCAN_LIMIT, maxDepth: this.config.maxScanDepth });
           for (const f of page.files) list.push(f.path);
+          this.updatedAt = Date.now();
           cursor = page.next ?? undefined;
         } while (cursor && list.length < MAX_ROWS);
         this.scanning = false;
@@ -126,6 +139,8 @@ export class AnalysisJob {
       const cache: SearchCache = new Map();
       for (const p of list) {
         if (this.stopRequested) break;
+        this.currentFile = p;
+        this.updatedAt = Date.now();
         this.rows.push({ seq: this.rows.length + 1, ...(await this.analyse(p, provider, cache)) });
         this.done++;
       }
@@ -135,6 +150,8 @@ export class AnalysisJob {
       this.log.warn({ err }, "Échec de l'analyse en arrière-plan");
     } finally {
       this.scanning = false;
+      this.currentFile = null;
+      this.finishedAt = this.updatedAt = Date.now();
     }
   }
 

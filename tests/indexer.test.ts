@@ -205,6 +205,60 @@ describe('Indexer', () => {
     expect(Object.keys(t.states())).toEqual(['a/Heat.1995.mkv']);
   });
 
+  it('expose la phase et les compteurs de progression', async () => {
+    const t = await setup(['a/Heat.1995.mkv', 'a/Alien.1979.mkv']);
+    expect(t.indexer.progress).toMatchObject({ phase: null, found: 0, toVerify: 0, startedAt: null });
+    await t.run();
+    expect(t.indexer.progress).toMatchObject({ phase: null, found: 2, toVerify: 2 });
+    expect(t.indexer.progress.startedAt).toBeTypeOf('number');
+  });
+
+  it('phases observables pendant le run : scanning puis verifying, null à la fin', async () => {
+    const t = await setup(['a/Heat.1995.mkv', 'a/Alien.1979.mkv']);
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const slow: MetadataProvider = {
+      id: 'tmdb',
+      label: 'tmdb',
+      isConfigured: () => true,
+      supports: () => true,
+      search: async (q) => {
+        await gate;
+        return [{ provider: 'tmdb', id: 'x1', title: q.title, type: 'movie' }];
+      },
+    };
+    const indexer = new Indexer(t.index, new ProviderRegistry([slow]), t.config(), log);
+    expect(indexer.start()).toBe(true);
+    expect(indexer.progress.phase).toBe('scanning');
+    for (let i = 0; i < 100 && indexer.progress.phase !== 'verifying'; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(indexer.progress).toMatchObject({ phase: 'verifying', found: 2, toVerify: 2 });
+    const stuck = indexer.progress.updatedAt;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(indexer.progress.updatedAt).toBe(stuck); // bloqué chez le fournisseur : pas de fausse activité
+    open();
+    await indexer.idle();
+    expect(indexer.progress.phase).toBeNull();
+    expect(indexer.progress.updatedAt).toBe(indexer.lastRunAt);
+  });
+
+  it('run en erreur : phase remise à null, compteurs conservés', async () => {
+    const t = await setup(['vrac/Heat.1995.mkv']);
+    t.probe.fail = true;
+    await t.run();
+    expect(t.indexer.lastError).toBeTypeOf('string');
+    expect(t.indexer.progress).toMatchObject({ phase: null, found: 1, toVerify: 1 });
+  });
+
+  it('un nouveau run remet les compteurs à zéro', async () => {
+    const t = await setup(['a/Heat.1995.mkv']);
+    await t.run();
+    const first = t.indexer.progress.startedAt!;
+    await new Promise((r) => setTimeout(r, 5));
+    await t.run(); // rien de nouveau à vérifier
+    expect(t.indexer.progress).toMatchObject({ phase: null, found: 1, toVerify: 0 });
+    expect(t.indexer.progress.startedAt!).toBeGreaterThan(first);
+  });
+
   it('single-flight : un seul run à la fois', async () => {
     const t = await setup(['a/Heat.1995.mkv']);
     expect(t.indexer.start()).toBe(true);
@@ -282,12 +336,14 @@ describe('API /api/index', () => {
   it('scan 202 { started }, status, items', async () => {
     const t = await appWith(['Films/Heat (1995).mkv', 'vrac/Alien.1979.mkv', 'vrac/Heat.1995.mkv']);
     expect((await t.status()).counts).toEqual({ pending: 0, ok: 0, to_rename: 0, no_match: 0, conflict: 0, ignored: 0 });
+    expect(await t.status()).toMatchObject({ phase: null, found: 0, toVerify: 0, startedAt: null, updatedAt: null });
     const res = await t.scan();
     expect(res.statusCode).toBe(202);
     expect(res.json()).toEqual({ started: true });
     const st = await t.status();
     expect(st).toMatchObject({ running: false, counts: { ok: 1, to_rename: 1, conflict: 1 }, lastError: null });
     expect(st.lastRunAt).toBeTypeOf('number');
+    expect(st).toMatchObject({ phase: null, found: 3, toVerify: 3, startedAt: expect.any(Number), updatedAt: expect.any(Number) });
 
     const list = (await app.inject({ url: '/api/index/items?state=to_rename' })).json();
     expect(list).toEqual({

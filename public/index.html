@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MediaForge</title>
   <style>
-    :root { color-scheme: light dark; --bg: #f6f7f9; --fg: #1b1f24; --muted: #6b7280; --card: #fff; --line: #d8dce2; --accent: #3b6ef5; }
-    @media (prefers-color-scheme: dark) { :root { --bg: #14161a; --fg: #e8eaee; --muted: #9aa1ad; --card: #1d2026; --line: #2f343d; --accent: #7b9cff; } }
+    :root { color-scheme: light dark; --bg: #f6f7f9; --fg: #1b1f24; --muted: #6b7280; --card: #fff; --line: #d8dce2; --accent: #3b6ef5; --ok: #1a7f37; --warn: #8a5a00; --err: #c0392b; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #14161a; --fg: #e8eaee; --muted: #9aa1ad; --card: #1d2026; --line: #2f343d; --accent: #7b9cff; --ok: #4ac26b; --warn: #e3b341; --err: #ff7b72; } }
     * { box-sizing: border-box; }
     body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
     main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
@@ -38,10 +38,29 @@
     .st-ready { color: #1a7f37; } .st-review { color: #b7791f; } .st-conflict, .st-error, .st-no-match { color: #c0392b; } .st-unchanged, .st-done { color: var(--muted); }
     .dest { font-family: ui-monospace, monospace; font-size: .82rem; word-break: break-all; }
     .tag { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); font-size: .8rem; margin-right: 4px; }
+    #activity { position: sticky; top: 0; z-index: 10; display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    #activity:not(:has(.task:not([hidden]))) { display: none; }
+    .task { --c: var(--accent); display: flex; gap: 12px; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 8px; padding: 8px 12px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+    .task.stale, .task.lost { --c: var(--warn); } .task.ok { --c: var(--ok); } .task.error { --c: var(--err); } .task.stopped { --c: var(--muted); }
+    .task .body { flex: 1; min-width: 0; }
+    .task .lbl { font-weight: 600; } .task.stale .lbl, .task.lost .lbl, .task.error .lbl, .task.ok .lbl { color: var(--c); }
+    .task .meta, .task .cur { font-size: .82rem; color: var(--muted); } .task .cur { font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .task .spin { flex: none; width: 16px; height: 16px; margin-top: 4px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--c); animation: spin .9s linear infinite; }
+    .task.stale .spin { animation-play-state: paused; } .task.ok .spin, .task.error .spin, .task.stopped .spin { display: none; }
+    .task .pb { height: 6px; margin: 6px 0 4px; border-radius: 3px; background: var(--line); overflow: hidden; }
+    .task .pb i { display: block; height: 100%; width: 0; background: var(--c); transition: width .3s; }
+    .task .pb.ind i { width: 40%; transition: none; animation: ind 1.4s ease-in-out infinite; }
+    .task.ok .pb, .task.error .pb, .task.stopped .pb { display: none; }
+    .task .x { padding: 0 8px; line-height: 1.4; }
+    @keyframes spin { to { transform: rotate(360deg); } } @keyframes ind { from { margin-left: -40%; } to { margin-left: 100%; } }
+    @media (prefers-reduced-motion: reduce) { .task .spin { animation: none; } .task .pb.ind i { animation: none; width: 100%; opacity: .35; } .task .pb i { transition: none; } }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   </style>
 </head>
 <body>
 <main>
+  <div id="activity" aria-label="Tâches en cours"></div>
+  <div id="actLive" class="sr" role="status" aria-live="polite"></div>
   <h1>MediaForge</h1>
   <p class="sub">Dépose des fichiers : le nom est analysé puis comparé aux bases de métadonnées. Le renommage viendra ensuite.</p>
   <div class="bar">
@@ -228,9 +247,79 @@
     if (!data.entries.length) list.append(Object.assign(document.createElement('div'), { textContent: 'Dossier vide' }));
   }
 
+  // ---- Bandeau d'activité : une ligne par tâche de fond (analyse, scan), mise à jour chaque seconde ----
+  const STALE_MS = 30000; // sans progression depuis ce délai : « lente ou bloquée » (avertissement, jamais « morte »)
+  const activity = document.getElementById('activity'), actLive = document.getElementById('actLive');
+  const dur = ms => { const s = Math.max(0, Math.round(ms / 1000)), m = Math.floor(s / 60 % 60), h = Math.floor(s / 3600); return h ? `${h} h ${String(m).padStart(2, '0')} min` : m ? `${m} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`; };
+  function mkTask(id) {
+    const el = document.createElement('div');
+    el.hidden = true;
+    el.innerHTML = '<span class="spin" aria-hidden="true"></span><div class="body"><div class="lbl"></div><div class="pb" role="progressbar" aria-label="Progression" aria-valuemin="0" aria-valuemax="100"><i></i></div><div class="cur"></div><div class="meta"></div></div><button class="x" aria-label="Fermer" hidden>×</button>';
+    el.querySelector('.x').onclick = () => setTask(id, null);
+    activity.append(el);
+    return { el, s: null, kind: null };
+  }
+  // s = {kind: run|ok|stopped|error|lost, label, done, total (0 = unknown), current, elapsed (ms, horloge serveur), sig (change = progression), seenAt}
+  const tasks = { ana: mkTask('ana'), idx: mkTask('idx') };
+  const FINAL = ['ok', 'stopped', 'error'];
+
+  function setTask(id, next) {
+    const t = tasks[id];
+    if (next) next.seenAt = t.s && t.s.sig === next.sig && t.s.kind === next.kind ? t.s.seenAt : Date.now();
+    t.s = next;
+    drawTask(id);
+    drawTitle();
+  }
+
+  function drawTask(id) {
+    const t = tasks[id], s = t.s, el = t.el;
+    el.hidden = !s;
+    if (!s) { t.kind = null; return; }
+    const idle = Date.now() - s.seenAt;
+    const kind = s.kind === 'run' && idle > STALE_MS ? 'stale' : s.kind;
+    el.className = 'task ' + kind;
+    const fin = FINAL.includes(kind);
+    const pb = el.querySelector('.pb'), bar = pb.firstElementChild;
+    const pct = s.total ? Math.min(100, s.done / s.total * 100) : null;
+    pb.classList.toggle('ind', pct === null);
+    if (pct === null) pb.removeAttribute('aria-valuenow'); else pb.setAttribute('aria-valuenow', Math.round(pct));
+    bar.style.width = pct === null ? '' : pct + '%';
+    const elapsed = s.elapsed + (kind === 'run' || kind === 'stale' ? idle : 0);
+    const left = s.elapsed / s.done * (s.total - s.done);
+    const eta = kind === 'run' && !s.stopping && s.total && s.done >= 2 && s.done < s.total && left >= 1000 ? ` · reste ≈ ${dur(left)}` : '';
+    el.querySelector('.lbl').textContent = kind === 'lost' ? 'Connexion perdue, nouvelle tentative… ' + (s.label || '') : s.label;
+    const cur = el.querySelector('.cur');
+    cur.textContent = !fin && s.current ? s.current : '';
+    cur.title = cur.textContent;
+    el.querySelector('.meta').textContent = fin ? (s.detail ?? '')
+      : kind === 'lost' ? 'Le serveur continue sans doute la tâche ; l\'état sera relu dès que la connexion revient.'
+      : kind === 'stale' ? `Aucune progression depuis ${dur(idle)} : la tâche semble bloquée ou lente (fournisseur lent ou quota atteint ?). Elle n'est pas arrêtée ; écoulé ${dur(elapsed)}.`
+      : `Écoulé ${dur(elapsed)}${eta} · dernière activité il y a ${dur(idle)}`;
+    el.querySelector('.x').hidden = !fin;
+    if (t.kind !== kind) { t.kind = kind; actLive.textContent = `${s.name} : ${kind === 'lost' ? 'connexion perdue' : kind === 'stale' ? 'semble bloquée ou lente' : s.label}`; }
+  }
+
+  function drawTitle() {
+    const a = tasks.ana.s, i = tasks.idx.s, running = x => x && x.kind === 'run';
+    document.title = (running(a) ? (a.total ? `(${a.done}/${a.total}) ` : '(…) ') : running(i) ? '(scan…) ' : '') + 'MediaForge';
+  }
+  setInterval(() => { drawTask('ana'); drawTask('idx'); }, 1000);
+
   // ---- Analyse côté serveur : le job continue onglet fermé, on ne fait que le suivre ----
   const stopBtn = document.getElementById('stopBtn');
-  let pollTimer = 0, polling = false, after = 0, userStarted = false;
+  let pollTimer = 0, polling = false, after = 0, userStarted = false, anaSeen = false;
+
+  // Instantané serveur -> état du bandeau (null = rien à montrer).
+  function anaTask(s) {
+    const base = { name: 'Analyse', done: s.done, total: s.total, current: s.current, elapsed: (s.updatedAt ?? 0) - (s.startedAt ?? 0), sig: `${s.updatedAt}|${s.done}|${s.scanning}` };
+    if (s.running) return { ...base, kind: 'run', stopping: s.stopped, total: s.scanning ? 0 : s.total, label: s.scanning ? 'Parcours du dossier…' : s.stopped ? `Arrêt demandé, fin du fichier en cours… ${s.done} / ${s.total}` : `Analyse en cours… ${s.done} / ${s.total}` };
+    if (!anaSeen) return null;
+    if (s.startedAt == null) return { ...base, kind: 'error', label: 'Analyse interrompue : le serveur a redémarré', detail: 'Relancez l\'analyse.' };
+    const detail = `Durée ${dur((s.finishedAt ?? s.updatedAt ?? 0) - (s.startedAt ?? 0))}`;
+    if (s.error) return { ...base, kind: 'error', label: `Analyse : ${s.error}`, detail: `${s.done} / ${s.total} fichier(s) traité(s). ${detail}` };
+    if (s.stopped) return { ...base, kind: 'stopped', label: `Analyse arrêtée (${s.done} / ${s.total})`, detail };
+    return { ...base, kind: 'ok', label: s.total ? `✓ Analyse terminée : ${s.total} fichier(s)` : 'Analyse terminée : aucune vidéo trouvée', detail };
+  }
 
   async function poll() {
     clearTimeout(pollTimer);
@@ -252,9 +341,14 @@
           : s.stopped ? `Analyse arrêtée (${s.done} / ${s.total})`
           : s.total ? `${s.total} fichier(s) analysé(s)`
           : userStarted ? 'Aucune vidéo trouvée' : '';
+        anaSeen ||= s.running || userStarted;
+        setTask('ana', anaTask(s));
         if (!s.running) analyseSel.disabled = !list.querySelector('input[data-path]:checked');
       } while (s.items.length >= 5000); // full page: more waiting
-    } catch { libStatus.textContent = 'Erreur réseau'; s = { running: true }; } // keep retrying while a job may be running
+    } catch { // keep retrying while a job may be running
+      libStatus.textContent = 'Connexion perdue, nouvelle tentative…'; s = { running: true };
+      setTask('ana', { ...(tasks.ana.s ?? { name: 'Analyse', label: '', done: 0, total: 0, elapsed: 0, sig: 'lost' }), kind: 'lost' });
+    }
     polling = false;
     if (s?.running) pollTimer = setTimeout(poll, 2000);
   }
@@ -395,7 +489,7 @@
   const unignoreBtn = document.getElementById('unignoreBtn');
   const IDX_LABELS = { to_rename: 'À traiter', no_match: 'Sans correspondance', conflict: 'Conflits', ignored: 'Ignorés' };
   const IDX_COUNTERS = [['ok', 'OK'], ['to_rename', 'À traiter'], ['no_match', 'Sans correspondance'], ['conflict', 'Conflits'], ['ignored', 'Ignorés'], ['pending', 'En attente']];
-  let idxTimer = 0, idxLoad = 0;
+  let idxTimer = 0, idxLoad = 0, idxSeen = false;
 
   async function getJson(url) {
     const res = await fetch(url);
@@ -403,10 +497,24 @@
     return { res, data };
   }
 
+  function idxTask(s) {
+    const verifying = s.phase === 'verifying';
+    const base = { name: 'Scan', done: 0, total: 0, current: null, elapsed: (s.updatedAt ?? 0) - (s.startedAt ?? 0), sig: `${s.phase}|${s.found}|${s.toVerify}|${s.updatedAt}` };
+    if (s.running) return { ...base, kind: 'run', label: verifying ? `Vérification auprès des fournisseurs… ${s.toVerify} fichier(s)` : `Scan de la bibliothèque… ${s.found ?? 0} fichier(s) trouvé(s)` };
+    if (!idxSeen) return null;
+    if (s.startedAt == null) return { ...base, kind: 'error', label: 'Scan interrompu : le serveur a redémarré', detail: 'Relancez le scan.' };
+    const detail = `Durée ${dur((s.lastRunAt ?? 0) - (s.startedAt ?? 0))}`;
+    return s.lastError ? { ...base, kind: 'error', label: `Scan : ${s.lastError}`, detail } : { ...base, kind: 'ok', label: `✓ Scan terminé : ${s.found} fichier(s), ${s.toVerify} vérifié(s)`, detail };
+  }
+
   async function refreshStatus() {
     clearTimeout(idxTimer);
     let res, s;
-    try { ({ res, data: s } = await getJson('/api/index/status')); } catch { idxMsg.textContent = 'Erreur réseau'; return; }
+    try { ({ res, data: s } = await getJson('/api/index/status')); } catch {
+      idxMsg.textContent = 'Erreur réseau';
+      if (tasks.idx.s) { setTask('idx', { ...tasks.idx.s, kind: 'lost' }); idxTimer = setTimeout(refreshStatus, 3000); }
+      return;
+    }
     if (res.status === 503) { idxBox.hidden = true; document.getElementById('status').textContent = 'Suivi automatique indisponible'; return; }
     if (!res.ok) { idxMsg.textContent = s.error ?? 'Erreur'; return; }
     idxBox.hidden = false;
@@ -420,12 +528,15 @@
       idxCounts.append(b);
     }
     idxScan.disabled = s.running;
+    idxSeen ||= s.running;
+    setTask('idx', idxTask(s));
     idxMsg.textContent = (s.running ? 'Scan en cours… ' : '') + 'dernier scan : ' + (s.lastRunAt ? new Date(s.lastRunAt).toLocaleString('fr-FR') : 'jamais') + (s.lastError ? ' — erreur : ' + s.lastError : '');
-    if (s.running) { clearTimeout(idxTimer); idxTimer = setTimeout(refreshStatus, 3000); } // re-armed only while running
+    if (s.running) { clearTimeout(idxTimer); idxTimer = setTimeout(refreshStatus, 2000); } // re-armed only while running
   }
 
   idxScan.onclick = async () => {
     idxScan.disabled = true;
+    idxSeen = true; // un scan très court peut finir avant le premier relevé
     try { await postJson('/api/index/scan', {}); } catch (e) { idxMsg.textContent = e.message; idxScan.disabled = false; return; }
     refreshStatus();
   };

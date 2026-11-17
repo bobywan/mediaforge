@@ -77,6 +77,73 @@ describe('AnalysisJob', () => {
     expect(items[1]).toMatchObject({ matches: [], provider: null });
   });
 
+  it('expose le fichier en cours et les horodatages (preuve de vie)', async () => {
+    let open!: () => void;
+    const { job } = setup(new Promise<void>((r) => (open = r)));
+    expect(job.snapshot(0)).toMatchObject({ current: null, startedAt: null, updatedAt: null, finishedAt: null });
+    job.start({ paths: ['T0/Show.S01E01.mkv', 'T1/Show.S01E02.mkv'] });
+    await tick();
+    const mid = job.snapshot(0);
+    expect(mid.current).toBe('T0/Show.S01E01.mkv');
+    expect(mid.startedAt).toBeTypeOf('number');
+    expect(mid.updatedAt).toBeGreaterThanOrEqual(mid.startedAt!);
+    expect(mid.finishedAt).toBeNull();
+    open();
+    await job.idle();
+    const end = job.snapshot(0);
+    expect(end.current).toBeNull();
+    expect(end.finishedAt).toBeGreaterThanOrEqual(end.startedAt!);
+  });
+
+  it('job bloqué : updatedAt ne bouge pas (base du « semble bloquée » de l’UI)', async () => {
+    let open!: () => void;
+    const { job } = setup(new Promise<void>((r) => (open = r)));
+    job.start({ paths: names(2) });
+    await tick();
+    const a = job.snapshot(0);
+    await new Promise((r) => setTimeout(r, 30));
+    const b = job.snapshot(0);
+    expect(b.updatedAt).toBe(a.updatedAt);
+    expect(b.current).toBe('Show.S01E01.mkv');
+    open();
+    await job.idle();
+    expect(job.snapshot(0).updatedAt).toBeGreaterThan(a.updatedAt!);
+  });
+
+  it('stop : current vidé, finishedAt renseigné', async () => {
+    let open!: () => void;
+    const { job } = setup(new Promise<void>((r) => (open = r)));
+    job.start({ paths: names(3) });
+    await tick();
+    job.stop();
+    open();
+    await job.idle();
+    const s = job.snapshot(0);
+    expect(s.current).toBeNull();
+    expect(s.finishedAt).toBeGreaterThanOrEqual(s.startedAt!);
+    expect(s.updatedAt).toBe(s.finishedAt);
+  });
+
+  it('erreur du job : current vidé, finishedAt renseigné', async () => {
+    const { job } = setup();
+    job.start({ dir: 'nope' });
+    await job.idle();
+    const s = job.snapshot(0);
+    expect(s.error).toBeTypeOf('string');
+    expect(s).toMatchObject({ current: null, startedAt: expect.any(Number), finishedAt: expect.any(Number) });
+  });
+
+  it('un nouveau job remet finishedAt à null', async () => {
+    const { job } = setup();
+    job.start({ paths: names(1) });
+    await job.idle();
+    expect(job.snapshot(0).finishedAt).toBeTypeOf('number');
+    job.start({ paths: names(1) });
+    expect(job.snapshot(0)).toMatchObject({ running: true, finishedAt: null });
+    await job.idle();
+    expect(job.snapshot(0).current).toBeNull();
+  });
+
   it('stop : finit le fichier en cours puis s’arrête', async () => {
     let open!: () => void;
     const { job, searched } = setup(new Promise<void>((r) => (open = r)));

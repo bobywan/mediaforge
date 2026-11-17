@@ -37,6 +37,14 @@ function toResult(item: PlanItem): IndexResult {
 export class Indexer {
   lastRunAt: number | null = null;
   lastError: string | null = null; // ponytail: en mémoire, perdu au redémarrage ; à persister si l'UI en a besoin.
+  /** Progression du run en cours (ou du dernier) : phase, fichiers trouvés / à vérifier, horodatages ms epoch. */
+  progress: { phase: 'scanning' | 'verifying' | null; found: number; toVerify: number; startedAt: number | null; updatedAt: number | null } = {
+    phase: null,
+    found: 0,
+    toVerify: 0,
+    startedAt: null,
+    updatedAt: null,
+  };
   private current: Promise<void> | undefined;
   private stopped = false;
   private timers: NodeJS.Timeout[] = [];
@@ -92,6 +100,8 @@ export class Indexer {
 
   private async run(): Promise<void> {
     this.lastError = null;
+    const now = Date.now();
+    this.progress = { phase: 'scanning', found: 0, toVerify: 0, startedAt: now, updatedAt: now };
     const { config } = this;
     const fmt = this.fmtHash();
     try {
@@ -103,12 +113,17 @@ export class Indexer {
         const page = await scanVideos(config.mediaRoot, '', { cursor, maxDepth: config.maxScanDepth });
         this.index.touch(page.files, fmt);
         for (const f of page.files) seen.add(f.path);
+        this.progress.found = seen.size;
+        this.progress.updatedAt = Date.now();
         cursor = page.next ?? undefined;
       } while (cursor);
       // Parcours complet. Racine vide = dossier probablement démonté : on ne vide pas l'index.
       if (seen.size > 0) this.index.purge(seen);
 
       const todo = this.index.pending(config.scanBatch);
+      this.progress.phase = 'verifying';
+      this.progress.toVerify = todo.length;
+      this.progress.updatedAt = Date.now();
       if (todo.length === 0 || this.stopped) return;
       const { items, transient } = await planFiles(this.registry, config, todo, 'auto', this.log);
       const results = new Map<string, IndexResult>();
@@ -121,6 +136,8 @@ export class Indexer {
       this.log.error({ err }, "Échec du scan de l'index");
     } finally {
       this.lastRunAt = Date.now();
+      this.progress.phase = null;
+      this.progress.updatedAt = this.lastRunAt;
     }
   }
 }

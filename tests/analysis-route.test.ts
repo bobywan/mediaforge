@@ -32,7 +32,7 @@ const post = (payload: Record<string, unknown>) => app.inject({ method: 'POST', 
 describe('/api/analysis', () => {
   it('rien lancé : état vide', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/analysis' });
-    expect(res.json()).toMatchObject({ running: false, total: 0, done: 0, items: [], nextSeq: 0, error: null });
+    expect(res.json()).toMatchObject({ running: false, total: 0, done: 0, items: [], nextSeq: 0, error: null, current: null, startedAt: null, updatedAt: null, finishedAt: null });
   });
 
   it('refuse dir et paths ensemble ou absents, chemins invalides, dir hors racine ou inconnu', async () => {
@@ -61,7 +61,7 @@ describe('/api/analysis', () => {
       await new Promise((r) => setTimeout(r, 10));
       body = (await app.inject({ method: 'GET', url: '/api/analysis' })).json();
     }
-    expect(body).toMatchObject({ running: false, total: 1, done: 1, nextSeq: 1 });
+    expect(body).toMatchObject({ running: false, total: 1, done: 1, nextSeq: 1, current: null, startedAt: expect.any(Number), updatedAt: expect.any(Number), finishedAt: expect.any(Number) });
     expect(body.items[0]).toMatchObject({ seq: 1, path: 'Show.S01E01.mkv', size: 1, provider: 'tvmaze' });
     const stop = await app.inject({ method: 'POST', url: '/api/analysis/stop', headers: { 'content-type': 'application/json' } });
     expect(stop.json()).toEqual({ stopped: false });
