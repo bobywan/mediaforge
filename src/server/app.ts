@@ -15,6 +15,7 @@ import { registerHealthRoutes } from './routes/health.js';
 import { registerLibraryRoutes } from './routes/library.js';
 import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
 import { registerMatchRoutes } from './routes/match.js';
+import { registerMediaRoutes } from './routes/media.js';
 import { registerParseRoutes } from './routes/parse.js';
 import { registerRenameRoutes } from './routes/rename.js';
 import { registerProviderRoutes } from './routes/providers.js';
@@ -56,6 +57,7 @@ export async function buildApp({ config, registry, cache }: AppOptions): Promise
   registerParseRoutes(app);
   registerMatchRoutes(app, providers);
   registerLibraryRoutes(app, config.mediaRoot, config.maxScanDepth);
+  registerMediaRoutes(app, config.mediaRoot, config.scanMinAgeMinutes * 60_000);
   // L'index partage le fichier SQLite du cache : sans cache, pas d'index (routes /api/index en 503).
   const index = cache ? new LibraryIndex(cache.db) : undefined;
   const indexer = index ? new Indexer(index, providers, config, app.log) : undefined;

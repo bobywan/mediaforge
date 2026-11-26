@@ -66,6 +66,12 @@
     .task .x { padding: 0 8px; line-height: 1.4; }
     @keyframes spin { to { transform: rotate(360deg); } } @keyframes ind { from { margin-left: -40%; } to { margin-left: 100%; } }
     @media (prefers-reduced-motion: reduce) { .task .spin { animation: none; } .task .pb.ind i { animation: none; width: 100%; opacity: .35; } .task .pb i { transition: none; } }
+    #trk { margin-top: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+    #trk h2 { margin: 0 0 8px; font-size: 1.05rem; }
+    #trk table { margin-top: 8px; }
+    #trk tr.vfq td { background: color-mix(in srgb, var(--warn) 18%, transparent); font-weight: 600; }
+    #trk .tag.vfq { border-color: var(--warn); color: var(--warn); }
+    #results th:nth-child(9) { width: 7%; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   </style>
 </head>
@@ -119,6 +125,16 @@
       <span id="renameStatus" class="sub" style="margin:0"></span>
     </div>
   </section>
+  <section id="trk" hidden tabindex="-1" aria-labelledby="trkTitle">
+    <h2 id="trkTitle">Pistes</h2>
+    <div id="trkPath" class="dest"></div>
+    <div class="wrap"><table aria-label="Pistes du fichier"><thead><tr><th>#</th><th>Type</th><th>Langue</th><th>Titre</th><th>Codec</th></tr></thead><tbody id="trkBody"></tbody></table></div>
+    <div class="bar" style="margin:12px 0 0">
+      <button id="trkStrip" hidden>Retirer le français québécois</button>
+      <span id="trkMsg" class="sub" style="margin:0" role="status" aria-live="polite"></span>
+    </div>
+    <div id="trkPlan" class="sub" style="margin:8px 0 0"></div>
+  </section>
   <div id="resBar" class="bar" style="margin:24px 0 0" hidden>
     <label for="resFilter">Filtrer</label>
     <input id="resFilter" type="search" placeholder="Chemin, titre, correspondance…" autocomplete="off">
@@ -126,7 +142,7 @@
   </div>
   <div id="vp" tabindex="0" role="region" aria-label="Résultats de l'analyse (zone défilante)" hidden>
     <table id="results" aria-label="Résultats de l'analyse">
-      <thead><tr aria-rowindex="1"><th data-k="path">Fichier</th><th data-k="kind">Type</th><th data-k="title">Titre</th><th data-k="year">Année</th><th>S/É</th><th data-k="quality">Qualité</th><th data-k="date">Date</th><th data-k="score">Correspondance</th></tr></thead>
+      <thead><tr aria-rowindex="1"><th data-k="path">Fichier</th><th data-k="kind">Type</th><th data-k="title">Titre</th><th data-k="year">Année</th><th>S/É</th><th data-k="quality">Qualité</th><th data-k="date">Date</th><th data-k="score">Correspondance</th><th>Pistes</th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
@@ -175,7 +191,7 @@
   // ---- Résultats d'analyse : lignes en données, filtrées/triées, seule la fenêtre visible est dans le DOM ----
   const rows = []; // {ord, path, mtimeMs, parsed, provider, matches, episodes, error}; ord = arrival order
   const vp = document.getElementById('vp'), resBar = document.getElementById('resBar'), resCount = document.getElementById('resCount'), resFilter = document.getElementById('resFilter');
-  const RH = 34, BUF = 10, COLS = 8, coll = new Intl.Collator(undefined, { numeric: true });
+  const RH = 34, BUF = 10, COLS = 9, coll = new Intl.Collator(undefined, { numeric: true });
   let view = [], filt = '', sortKey = null, sortDir = 1, ver = 0, pf = -1, pl = -1, pver = -1, raf = 0, ftimer = 0; // view = filtered + sorted rows; p* = last painted window
   const matchText = r => {
     if (r.error) return r.error;
@@ -203,6 +219,8 @@
     cell(tr, [p.resolution, p.source, p.videoCodec].filter(Boolean).join(' · '));
     cell(tr, r.mtimeMs != null ? new Date(r.mtimeMs).toLocaleDateString('fr-FR') : '');
     const td = cell(tr, matchText(r));
+    const tb = cell(tr, '');
+    if (!r.local) tb.append(tracksBtn(r.path));
     td.title = !r.error && r.matches?.length > 1 ? r.matches.slice(0, 5).map(m => `${m.title}${m.year ? ` (${m.year})` : ''} — ${Math.round(m.score * 100)} %`).join('\n') : td.textContent;
     return tr;
   }
@@ -271,7 +289,7 @@
   async function addFile(f) {
     const res = await fetch('/api/match', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filename: f.name, provider: select.value }) });
     const data = await res.json();
-    addRows([{ path: f.name, mtimeMs: f.lastModified, parsed: data.parsed ?? null, provider: data.provider ?? null, matches: data.matches ?? [], episodes: data.episodes ?? [], error: res.ok ? null : (data.error ?? 'Erreur') }]);
+    addRows([{ path: f.name, mtimeMs: f.lastModified, parsed: data.parsed ?? null, provider: data.provider ?? null, matches: data.matches ?? [], episodes: data.episodes ?? [], error: res.ok ? null : (data.error ?? 'Erreur'), local: true }]);
   }
 
   const list = document.getElementById('list');
@@ -305,7 +323,7 @@
         cb.onchange = () => { analyseSel.disabled = planSel.disabled = !list.querySelector('input[data-path]:checked'); };
         const label = document.createElement('span'); label.textContent = e.name;
         const size = document.createElement('span'); size.className = 'size'; size.textContent = fmt(e.size ?? 0);
-        row.append(cb, label, size);
+        row.append(cb, label, size, tracksBtn(e.path));
       }
       list.append(row);
     }
@@ -687,6 +705,81 @@
       await openDir(currentPath);
     } catch (e) { renameStatus.textContent = e.message; }
   };
+
+  // ---- Pistes d'un fichier + retrait du français québécois (réécrit le fichier : dry-run puis confirmation) ----
+  const trk = document.getElementById('trk'), trkBody = document.getElementById('trkBody'), trkMsg = document.getElementById('trkMsg'), trkPlan = document.getElementById('trkPlan'), trkStrip = document.getElementById('trkStrip');
+  let trkPath = null, trkTok = 0;
+  const TYPES = { audio: 'Audio', subtitle: 'Sous-titres', video: 'Vidéo' };
+  const TRK_ERR = { 404: 'Fichier introuvable.' }; // other statuses: the server's own French message
+
+  function tracksBtn(path) {
+    const b = Object.assign(document.createElement('button'), { className: 'trkBtn', textContent: 'Pistes', title: 'Pistes de ' + path });
+    b.dataset.trk = path; b.style.padding = '0 8px';
+    return b;
+  }
+  // Rows of the windowed table are rebuilt on scroll, so one delegated listener per container.
+  for (const c of [list, body]) c.addEventListener('click', e => { const b = e.target.closest('button[data-trk]'); if (b) showTracks(b.dataset.trk); });
+
+  // fetch + status-based French message; never throws.
+  async function trkCall(url, payload) {
+    try {
+      const res = await fetch(url, payload ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) } : undefined);
+      const data = await res.json().catch(() => ({}));
+      return res.ok ? { data } : { error: TRK_ERR[res.status] ?? data.message ?? data.error ?? 'Erreur ' + res.status };
+    } catch { return { error: 'Serveur injoignable.' }; }
+  }
+  const trkLabel = t => `${t.index} · ${t.language || 'langue inconnue'}${t.title ? ' · ' + t.title : ''} (${t.codec})`;
+
+  async function showTracks(path) {
+    const tok = ++trkTok; trkPath = path;
+    trk.hidden = false; trkBody.replaceChildren(); trkPlan.textContent = ''; trkStrip.hidden = true;
+    document.getElementById('trkPath').textContent = path;
+    trkMsg.textContent = 'Lecture des pistes…';
+    trk.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const { data, error } = await trkCall('/api/media/tracks?path=' + encodeURIComponent(path));
+    if (tok !== trkTok) return; // another file was opened meanwhile
+    if (error) { trkMsg.textContent = error; return; }
+    for (const t of data.tracks.filter(t => t.type !== 'video')) { // video tracks carry no language to review
+      const tr = document.createElement('tr');
+      tr.classList.toggle('vfq', t.quebec);
+      cell(tr, t.index); cell(tr, TYPES[t.type] ?? t.type);
+      const lang = cell(tr, ''); lang.append(Object.assign(document.createElement('span'), { className: 'tag' + (t.quebec ? ' vfq' : ''), textContent: t.language || '?' }));
+      if (t.quebec) lang.append(' VFQ');
+      cell(tr, t.title); cell(tr, t.codec);
+      trkBody.append(tr);
+    }
+    trkMsg.textContent = `${trkBody.children.length} piste(s) audio / sous-titres, ${fmt(data.sizeBytes)}.`;
+    trkStrip.hidden = !data.tracks.some(t => t.type === 'audio' && t.quebec);
+    trkStrip.disabled = false;
+  }
+
+  function planText(r) {
+    return `Retiré : ${r.removed.map(trkLabel).join(' ; ') || '—'}. Conservé : ${r.kept.map(trkLabel).join(' ; ') || '—'}. `;
+  }
+
+  trkStrip.onclick = async () => {
+    const path = trkPath, tok = trkTok;
+    trkStrip.disabled = true; trkPlan.textContent = '';
+    try {
+      trkMsg.textContent = 'Simulation…';
+      const dry = await trkCall('/api/media/strip-quebec', { path, dryRun: true });
+      if (tok !== trkTok) return;
+      if (dry.error) { trkMsg.textContent = dry.error; return; }
+      const d = dry.data, text = planText(d) + `Taille actuelle : ${fmt(d.bytesBefore)}.`;
+      trkPlan.textContent = text; trkMsg.textContent = 'Confirmation requise.';
+      await new Promise(r => setTimeout(r, 50)); // let the plan paint before the blocking dialog
+      if (!confirm(`Le fichier sera RÉÉCRIT (irréversible) :\n${path}\n\n${text}\n\nContinuer ?`)) { trkMsg.textContent = 'Annulé, fichier inchangé.'; return; }
+      trkMsg.textContent = 'Réécriture en cours, ne ferme pas la page…';
+      const run = await trkCall('/api/media/strip-quebec', { path });
+      if (tok !== trkTok) return;
+      if (run.error) { trkMsg.textContent = run.error; return; }
+      trkPlan.textContent = planText(run.data);
+      trkMsg.textContent = `✓ Terminé : gain réel ${fmt(run.data.bytesBefore - run.data.bytesAfter)} (${fmt(run.data.bytesBefore)} → ${fmt(run.data.bytesAfter)}).`;
+      showTracksKeep(path, trkMsg.textContent, trkPlan.textContent);
+    } finally { if (tok === trkTok) trkStrip.disabled = false; }
+  };
+  // Reload the track list after the rewrite but keep the result messages.
+  async function showTracksKeep(path, msg, plan) { await showTracks(path); trkMsg.textContent = msg; trkPlan.textContent = plan; }
 
   planSel.onclick = () => preparePlan([...list.querySelectorAll('input[data-path]:checked')].map(cb => cb.dataset.path));
 

@@ -50,6 +50,8 @@ Voir `.env.example`. TMDb demande une clé v3 (`TMDB_API_KEY`) ou un jeton v4 (`
 | `GET /api/index/items?state=to_rename\|no_match\|conflict\|duplicate\|ignored&cursor&limit` | Page triée par chemin ; les `duplicate` ont `status: "duplicate"`, `message` et `duplicateOf`. |
 | `POST /api/index/ignore` / `unignore` | `{ paths }`, 1 à 1000 chemins relatifs. Un fichier ignoré le reste jusqu'à sa modification. |
 | `DELETE /api/cache` | Vide le cache des fournisseurs (`{ "cleared": n }`) ; il n'y a volontairement ni lecture ni écriture. |
+| `GET /api/media/tracks?path=` | `{ path, sizeBytes, tracks }` : pistes vidéo/audio/sous-titres (`index`, `type`, `codec`, `language`, `title`, `quebec`). Demande `ffprobe` (503 s'il est absent). |
+| `POST /api/media/strip-quebec` | `{ path, dryRun? }` : retire les pistes audio français québécois sans réencodage (voir ci-dessous). |
 | `POST /api/rename/apply` | Après un renommage, les lignes d'index des fichiers concernés sont supprimées et revues au scan suivant. |
 
 `/api/index` est un espace de noms (status, items, scan, ignore…), pas une ressource. Sans base (pas de cache), les routes `/api/index/*` répondent 503.
@@ -83,6 +85,14 @@ L'interface propose un aperçu avant toute modification : sélectionne les fichi
   `MEDIA_ROOT` doit donc être le dossier parent qui contient `Films` et `Series`.
 - Le scan de la bibliothèque est paginé (`GET /api/library/scan?path=&cursor=&limit=`, 1000 fichiers par page par défaut, 5000 max) : il n'y a plus de limite globale. `MAX_SCAN_DEPTH` (défaut 20, de 1 à 64) borne la profondeur des sous-dossiers parcourus.
 - L'application n'a pas d'authentification : à garder sur le réseau local ou derrière un VPN.
+
+## Pistes audio VFQ
+
+`POST /api/media/strip-quebec` remuxe le fichier avec `ffmpeg -c copy` (image Docker : `ffmpeg` installé ; en local, `ffmpeg` et `ffprobe` doivent être dans le `PATH`) sans la ou les pistes audio français québécois, dans un temporaire caché du même dossier puis remplacement atomique après vérification. Il faut donc de la place libre pour une seconde copie du fichier.
+
+- Une piste n'est retirée que si sa langue est `fr`/`fre`/`fra` **et** que son titre évoque le Québec (`Québec`, `Canadien`, `VFQ`, `VFC`, `fr-CA`). Le code ISO ne distingue pas fr-CA de fr-FR : une VFQ sans titre n'est jamais détectée ni retirée.
+- Refus (422) s'il n'y a rien à retirer ou si le fichier n'aurait plus aucune piste audio ; 409 si le fichier a été modifié depuis moins de `SCAN_MIN_AGE_MINUTES` ou si un retrait est déjà en cours dessus. `dryRun: true` ne modifie rien (`bytesAfter: null`).
+- La requête dure le temps du remux (plusieurs minutes pour un gros fichier sur un NAS).
 
 ## Structure
 

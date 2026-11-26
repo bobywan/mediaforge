@@ -14,6 +14,7 @@ ENV NODE_ENV=production \
     PORT=3000 \
     MEDIA_ROOT=/media \
     DATA_DIR=/data
+RUN apk add --no-cache ffmpeg
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
