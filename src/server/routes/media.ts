@@ -2,7 +2,8 @@ import { stat } from 'node:fs/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isVideo, LibraryPathError, resolveInRoot } from '../../core/library.js';
 import { MediaToolError, probeTracks } from '../../core/media/probe.js';
-import { stripQuebecAudio } from '../../core/media/strip.js';
+import { stripQuebecAudio, type StripResult } from '../../core/media/strip.js';
+import type { StripBatchJob } from '../stripBatch.js';
 import { isRelPath } from './libraryIndex.js';
 
 const relPath = { type: 'string', minLength: 1, maxLength: 2048 } as const;
@@ -15,6 +16,20 @@ async function resolveVideo(mediaRoot: string, rel: string): Promise<string> {
   return abs;
 }
 
+/** Appelé après un retrait réussi avec la nouvelle taille et date du fichier (caches de sonde, d'analyse et d'index à rafraîchir). */
+export type OnStripped = (rel: string, size: number, mtimeMs: number) => void;
+
+/** Retrait des pistes VFQ et d'audiodescription d'un fichier relatif (mêmes gardes de chemin que les routes) ; prévient `onStripped` si le fichier a vraiment été réécrit. */
+export async function stripVideo(mediaRoot: string, rel: string, opts: { dryRun?: boolean | undefined; minAgeMs: number }, onStripped: OnStripped): Promise<StripResult> {
+  const abs = await resolveVideo(mediaRoot, rel);
+  const result = await stripQuebecAudio(abs, opts);
+  if (!result.dryRun) {
+    const { size, mtimeMs } = await stat(abs);
+    onStripped(rel, size, mtimeMs);
+  }
+  return result;
+}
+
 function fail(request: FastifyRequest, reply: FastifyReply, err: unknown) {
   if (err instanceof LibraryPathError) return reply.code(err.status).send({ error: err.message });
   if (err instanceof MediaToolError) {
@@ -24,7 +39,7 @@ function fail(request: FastifyRequest, reply: FastifyReply, err: unknown) {
   throw err;
 }
 
-export function registerMediaRoutes(app: FastifyInstance, mediaRoot: string, minAgeMs: number): void {
+export function registerMediaRoutes(app: FastifyInstance, mediaRoot: string, minAgeMs: number, batch: StripBatchJob, onStripped: OnStripped): void {
   app.get<{ Querystring: { path: string } }>(
     '/api/media/tracks',
     { schema: { querystring: { type: 'object', required: ['path'], properties: { path: relPath } } } },
@@ -38,18 +53,42 @@ export function registerMediaRoutes(app: FastifyInstance, mediaRoot: string, min
     },
   );
 
+  // Les chemins `strip-quebec*` sont historiques (à l'origine seul l'audio VFQ était retiré) : conservés pour ne pas casser l'API ; ils retirent aussi sous-titres VFQ et audiodescription.
   app.post<{ Body: { path: string; dryRun?: boolean } }>(
     '/api/media/strip-quebec',
     { schema: { body: { type: 'object', required: ['path'], properties: { path: relPath, dryRun: { type: 'boolean' } } } } },
     async (request, reply) => {
       try {
-        const abs = await resolveVideo(mediaRoot, request.body.path);
-        const result = await stripQuebecAudio(abs, { dryRun: request.body.dryRun, minAgeMs });
-        if (!result.dryRun) request.log.info({ path: request.body.path, removed: result.removed.length, bytesBefore: result.bytesBefore, bytesAfter: result.bytesAfter }, 'Pistes audio VFQ retirées');
+        const result = await stripVideo(mediaRoot, request.body.path, { dryRun: request.body.dryRun, minAgeMs }, onStripped);
+        if (!result.dryRun) request.log.info({ path: request.body.path, removed: result.removed.length, bytesBefore: result.bytesBefore, bytesAfter: result.bytesAfter }, 'Pistes VFQ / audiodescription retirées');
         return result;
       } catch (err) {
         return fail(request, reply, err);
       }
     },
   );
+
+  // Lot : tout est validé avant de démarrer (un seul chemin invalide refuse tout le lot).
+  app.post<{ Body: { paths: string[] } }>(
+    '/api/media/strip-quebec/batch',
+    { schema: { body: { type: 'object', required: ['paths'], properties: { paths: { type: 'array', minItems: 1, maxItems: 1000, items: relPath } } } } },
+    async (request, reply) => {
+      const paths = [...new Set(request.body.paths)];
+      try {
+        for (const p of paths) await resolveVideo(mediaRoot, p);
+      } catch (err) {
+        return fail(request, reply, err);
+      }
+      if (!batch.start(paths)) return reply.code(409).send({ error: 'Un retrait en lot est déjà en cours.' });
+      return reply.code(202).send({ started: true, total: paths.length });
+    },
+  );
+
+  app.get('/api/media/strip-quebec/batch', async () => batch.snapshot());
+
+  // Route isolée : corps ignoré, donc un POST vide avec `Content-Type: application/json` est accepté (voir /api/analysis/stop).
+  void app.register(async (scoped) => {
+    scoped.addContentTypeParser('application/json', (_request, _payload, done) => done(null, undefined));
+    scoped.post('/api/media/strip-quebec/batch/cancel', async () => ({ cancelled: batch.cancel() }));
+  });
 }

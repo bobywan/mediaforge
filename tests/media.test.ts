@@ -5,54 +5,72 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config/env.js';
-import { isQuebecFrench, MediaToolError, probeTracks, type Track } from '../src/core/media/probe.js';
+import { MediaToolError, probeTracks, trackRemoval, type Track } from '../src/core/media/probe.js';
 import { buildStripArgs, planStrip, stripQuebecAudio } from '../src/core/media/strip.js';
 import { buildApp } from '../src/server/app.js';
+import { ENCANTO_AUDIOS, ENCANTO_SUBS, makeMultiMkv } from './mkv.js';
 
 const hasFfmpeg = ['ffmpeg', 'ffprobe'].every((b) => spawnSync(b, ['-version']).status === 0);
 
-const t = (index: number, type: Track['type'], language: string | null, title: string | null, quebec = false): Track => ({ index, type, codec: 'x', language, title, default: false, quebec });
+const t = (index: number, type: Track['type'], language: string | null, title: string | null, remove: Track['remove'] = null, isDefault = false): Track => ({ index, type, codec: 'x', language, title, default: isDefault, quebec: remove === 'vfq', remove });
 
-describe('isQuebecFrench', () => {
-  it('piste fr + titre québécois : vrai', () => {
-    for (const title of ['Francais Canadien VFQ', 'Français (Québec)', 'Quebecois', 'VFQ', 'VFC', 'fr-CA', 'FR_CA 5.1']) {
-      expect(isQuebecFrench({ type: 'audio', language: 'fre', title })).toBe(true);
-    }
-    expect(isQuebecFrench({ type: 'audio', language: 'fr', title: 'VFQ' })).toBe(true);
-    expect(isQuebecFrench({ type: 'audio', language: 'fra', title: 'VFQ' })).toBe(true);
-    expect(isQuebecFrench({ type: 'audio', language: 'und', title: 'VFQ', ietf: 'fr-CA' })).toBe(true);
+describe('trackRemoval', () => {
+  const tr = (type: string, language: string | null, title: string | null, extra: { ietf?: string | null; visualImpaired?: boolean } = {}) => trackRemoval({ type, language, title, ...extra });
+
+  it('audio fr + titre québécois : vfq', () => {
+    for (const title of ['Francais Canadien VFQ', 'Français (Québec)', 'Quebecois', 'VFQ', 'VFC', 'fr-CA', 'FR_CA 5.1']) expect(tr('audio', 'fre', title), title).toBe('vfq');
+    expect(tr('audio', 'fr', 'VFQ')).toBe('vfq');
+    expect(tr('audio', 'fra', 'VFQ')).toBe('vfq');
+    expect(tr('audio', 'und', 'VFQ', { ietf: 'fr-CA' })).toBe('vfq');
   });
 
-  it('TrueFrench, VFF, titre vide ou langue seule : jamais retiré', () => {
-    for (const title of ['French', 'TrueFrench', 'VFF', 'Français', null]) {
-      expect(isQuebecFrench({ type: 'audio', language: 'fre', title })).toBe(false);
-    }
-    expect(isQuebecFrench({ type: 'audio', language: 'fre', title: null, ietf: 'fr-FR' })).toBe(false);
+  it('sous-titres VFQ et « Français Forcé (VFQ) » : vfq', () => {
+    expect(tr('subtitle', 'fre', 'Français (VFQ)')).toBe('vfq');
+    expect(tr('subtitle', 'fre', 'Français Forcé (VFQ)')).toBe('vfq');
   });
 
-  it('autre langue ou piste non audio : faux', () => {
-    expect(isQuebecFrench({ type: 'audio', language: 'eng', title: 'Canadian English' })).toBe(false);
-    expect(isQuebecFrench({ type: 'audio', language: null, title: 'VFQ' })).toBe(false);
-    expect(isQuebecFrench({ type: 'subtitle', language: 'fre', title: 'Québec VFQ' })).toBe(false);
-    expect(isQuebecFrench({ type: 'video', language: 'fre', title: 'VFQ' })).toBe(false);
+  it('VFF, TrueFrench, sous-titre sans titre, VO, langue seule : jamais retiré', () => {
+    for (const title of ['French', 'TrueFrench', 'VFF', 'Français', 'Français Forcé (VFF)', null]) {
+      expect(tr('audio', 'fre', title), String(title)).toBeNull();
+      expect(tr('subtitle', 'fre', title), String(title)).toBeNull();
+    }
+    expect(tr('subtitle', 'fre', null, { ietf: 'fr-FR' })).toBeNull();
+    expect(tr('subtitle', 'eng', 'English')).toBeNull();
+    expect(tr('audio', 'eng', 'Canadian English')).toBeNull(); // « canad » sans langue française
+    expect(tr('audio', null, 'VFQ')).toBeNull();
+    expect(tr('video', 'fre', 'VFQ')).toBeNull();
+  });
+
+  it('audiodescription : disposition visual_impaired ou titre, quelle que soit la langue', () => {
+    expect(tr('audio', 'eng', null, { visualImpaired: true })).toBe('ad');
+    expect(tr('audio', 'eng', 'English AD')).toBe('ad');
+    for (const title of ['Audio Description', 'audio-description', 'Audiodescription', 'Description audio', 'Français AD 5.1']) expect(tr('audio', 'fre', title), title).toBe('ad');
+    expect(tr('audio', null, 'AD')).toBe('ad');
+  });
+
+  it('AD : majuscules seules, pas de faux positif ; sous-titres jamais « ad »', () => {
+    for (const title of ['Mad Max', 'Adventure', 'ad', 'Dad', 'Bad']) expect(tr('audio', 'eng', title), title).toBeNull();
+    expect(tr('subtitle', 'eng', 'English AD')).toBeNull();
+    expect(tr('subtitle', 'eng', null, { visualImpaired: true })).toBeNull();
   });
 });
 
 describe('planStrip / buildStripArgs', () => {
-  const tracks = [t(0, 'video', null, null), t(1, 'audio', 'eng', null), t(2, 'audio', 'fre', 'TrueFrench'), t(3, 'audio', 'fre', 'VFQ', true), t(4, 'subtitle', 'fre', 'VFQ')];
+  const tracks = [t(0, 'video', null, null), t(1, 'audio', 'eng', null), t(2, 'audio', 'fre', 'TrueFrench'), t(3, 'audio', 'fre', 'VFQ', 'vfq'), t(4, 'subtitle', 'fre', 'VFQ', 'vfq'), t(5, 'audio', 'eng', 'English AD', 'ad'), t(6, 'subtitle', 'fre', 'Français (VFF)')];
 
-  it('retire seulement les pistes quebec et garde le reste', () => {
+  it('retire audio VFQ, sous-titre VFQ et audiodescription, garde le reste', () => {
     const { removed, kept } = planStrip(tracks);
-    expect(removed.map((x) => x.index)).toEqual([3]);
-    expect(kept.map((x) => x.index)).toEqual([0, 1, 2, 4]);
+    expect(removed.map((x) => [x.index, x.remove])).toEqual([[3, 'vfq'], [4, 'vfq'], [5, 'ad']]);
+    expect(kept.map((x) => x.index)).toEqual([0, 1, 2, 6]);
   });
 
   it('refuse le no-op', () => {
-    expect(() => planStrip(tracks.filter((x) => !x.quebec))).toThrowError(expect.objectContaining({ status: 422 }));
+    expect(() => planStrip(tracks.filter((x) => !x.remove))).toThrowError(expect.objectContaining({ status: 422, noop: true }));
   });
 
-  it('refuse si plus aucune piste audio ne resterait', () => {
-    expect(() => planStrip([t(0, 'video', null, null), t(1, 'audio', 'fre', 'VFQ', true)])).toThrowError(expect.objectContaining({ status: 422 }));
+  it('refuse si plus aucune piste audio ne resterait (VFQ seule, ou VFQ + audiodescription)', () => {
+    expect(() => planStrip([t(0, 'video', null, null), t(1, 'audio', 'fre', 'VFQ', 'vfq')])).toThrowError(expect.objectContaining({ status: 422, noop: true }));
+    expect(() => planStrip([t(0, 'video', null, null), t(1, 'audio', 'fre', 'VFQ', 'vfq'), t(2, 'audio', 'eng', 'English AD', 'ad'), t(3, 'subtitle', 'fre', 'VFQ', 'vfq')])).toThrowError(expect.objectContaining({ status: 422, noop: true }));
   });
 
   it('un -map -0:<idx> par piste retirée, copie sans réencodage, sans shell ni écrasement', () => {
@@ -219,5 +237,34 @@ describe.skipIf(!hasFfmpeg)('ffmpeg réel', () => {
     expect((await stat(file)).size).toBe(before.size);
     expect((await probeTracks(file)).tracks).toHaveLength(5);
     expect((await readdir(path.join(root, 'Films'))).filter((n) => n.includes('strip-tmp'))).toEqual([]);
+  });
+  it('fichier type Encanto : retire audio VFQ, sous-titres VFQ et audiodescription, garde VFF, VO et sous-titres VFF', async () => {
+    const file = path.join(tmp, 'Encanto.mkv');
+    await makeMultiMkv(file, ENCANTO_AUDIOS, ENCANTO_SUBS);
+    const before = (await probeTracks(file)).tracks.filter((x) => x.type !== 'video');
+    expect(before.map((x) => x.remove)).toEqual([null, 'vfq', null, 'ad', null, null, 'vfq', 'vfq']);
+    const dry = await stripQuebecAudio(file, { dryRun: true });
+    expect(dry.removed.map((x) => x.remove)).toEqual(['vfq', 'ad', 'vfq', 'vfq']);
+    const res = await stripQuebecAudio(file);
+    expect(res.removed.map((x) => x.title)).toEqual(['Français (VFQ)', null, 'Français Forcé (VFQ)', 'Français (VFQ)']);
+    const after = await probeTracks(file);
+    expect(after.tracks.filter((x) => x.type !== 'video').map((x) => [x.type, x.language, x.title])).toEqual([
+      ['audio', 'fre', 'Français (VFF)'],
+      ['audio', 'eng', 'English'],
+      ['subtitle', 'fre', 'Français (VFF)'],
+      ['subtitle', 'fre', 'Français Forcé (VFF)'],
+    ]);
+    expect(after.tracks.filter((x) => x.type === 'audio' && x.default)).toHaveLength(1); // l'audio par défaut (VFQ) est retiré : une autre piste le remplace
+    expect(after.tracks.every((x) => !x.remove)).toBe(true);
+    await expect(stripQuebecAudio(file)).rejects.toMatchObject({ status: 422, noop: true }); // idempotent
+  });
+
+  it('retrait qui supprimerait tous les audios (VFQ + audiodescription) : refusé, fichier intact', async () => {
+    const file = path.join(tmp, 'OnlyVfqAd.mkv');
+    await makeMultiMkv(file, [{ language: 'fre', title: 'VFQ' }, { language: 'eng', title: 'English AD' }], [{ language: 'fre', title: 'Français (VFQ)' }]);
+    const before = await stat(file);
+    await expect(stripQuebecAudio(file)).rejects.toMatchObject({ status: 422, noop: true });
+    expect((await stat(file)).size).toBe(before.size);
+    expect((await probeTracks(file)).tracks).toHaveLength(4);
   });
 });

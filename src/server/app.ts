@@ -15,11 +15,12 @@ import { registerHealthRoutes } from './routes/health.js';
 import { registerLibraryRoutes } from './routes/library.js';
 import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
 import { registerMatchRoutes } from './routes/match.js';
-import { registerMediaRoutes } from './routes/media.js';
+import { registerMediaRoutes, stripVideo } from './routes/media.js';
 import { registerParseRoutes } from './routes/parse.js';
 import { registerRenameRoutes } from './routes/rename.js';
 import { registerProviderRoutes } from './routes/providers.js';
-
+import { ProbeCache } from './probeCache.js';
+import { StripBatchJob } from './stripBatch.js';
 
 
 export interface AppOptions {
@@ -57,7 +58,6 @@ export async function buildApp({ config, registry, cache }: AppOptions): Promise
   registerParseRoutes(app);
   registerMatchRoutes(app, providers);
   registerLibraryRoutes(app, config.mediaRoot, config.maxScanDepth);
-  registerMediaRoutes(app, config.mediaRoot, config.scanMinAgeMinutes * 60_000);
   // L'index partage le fichier SQLite du cache : sans cache, pas d'index (routes /api/index en 503).
   const index = cache ? new LibraryIndex(cache.db) : undefined;
   const indexer = index ? new Indexer(index, providers, config, app.log) : undefined;
@@ -66,11 +66,21 @@ export async function buildApp({ config, registry, cache }: AppOptions): Promise
   registerCacheRoutes(app, cache);
   registerLibraryIndexRoutes(app, index, indexer);
   indexer?.schedule(config.scanIntervalMinutes);
-  const analysis = new AnalysisJob(providers, config, app.log);
+  const probes = new ProbeCache(cache?.db);
+  const analysis = new AnalysisJob(providers, config, app.log, probes);
   registerAnalysisRoutes(app, analysis, config.mediaRoot);
+  // Un fichier réécrit par un retrait VFQ n'a plus de VFQ : sonde, lignes d'analyse et index suivent sans re-scan.
+  const onStripped = (rel: string, size: number, mtimeMs: number) => {
+    probes.set(rel, size, mtimeMs, 0);
+    analysis.markStripped(rel, size, mtimeMs);
+    index?.restat(rel, size, mtimeMs);
+  };
+  const minAgeMs = config.scanMinAgeMinutes * 60_000;
+  const stripBatch = new StripBatchJob((rel) => stripVideo(config.mediaRoot, rel, { minAgeMs }, onStripped), app.log);
+  registerMediaRoutes(app, config.mediaRoot, minAgeMs, stripBatch, onStripped);
   // Les runs en cours doivent finir avant la fermeture de la base.
   app.addHook('onClose', async () => {
-    await Promise.all([indexer?.stop(), analysis.shutdown()]);
+    await Promise.all([indexer?.stop(), analysis.shutdown(), stripBatch.shutdown()]);
     cache?.close();
   });
 

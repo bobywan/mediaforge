@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { MetadataProvider } from '../src/api/provider.js';
 import { ProviderRegistry } from '../src/api/registry.js';
 import { AnalysisJob } from '../src/server/analysisJob.js';
+import { ProbeCache } from '../src/server/probeCache.js';
 
 let root: string;
 beforeAll(async () => {
@@ -32,7 +33,7 @@ function setup(gate?: Promise<void>) {
     },
     getEpisode: async (_sid, season, episode) => ({ season, episode, title: `Titre ${episode}` }),
   };
-  const job = new AnalysisJob(new ProviderRegistry([provider]), { mediaRoot: root, maxScanDepth: 5 }, { warn: () => {} });
+  const job = new AnalysisJob(new ProviderRegistry([provider]), { mediaRoot: root, maxScanDepth: 5 }, { warn: () => {} }, new ProbeCache());
   return { job, searched };
 }
 

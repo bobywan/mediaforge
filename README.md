@@ -50,8 +50,9 @@ Voir `.env.example`. TMDb demande une clé v3 (`TMDB_API_KEY`) ou un jeton v4 (`
 | `GET /api/index/items?state=to_rename\|no_match\|conflict\|duplicate\|ignored&cursor&limit` | Page triée par chemin ; les `duplicate` ont `status: "duplicate"`, `message` et `duplicateOf`. |
 | `POST /api/index/ignore` / `unignore` | `{ paths }`, 1 à 1000 chemins relatifs. Un fichier ignoré le reste jusqu'à sa modification. |
 | `DELETE /api/cache` | Vide le cache des fournisseurs (`{ "cleared": n }`) ; il n'y a volontairement ni lecture ni écriture. |
-| `GET /api/media/tracks?path=` | `{ path, sizeBytes, tracks }` : pistes vidéo/audio/sous-titres (`index`, `type`, `codec`, `language`, `title`, `quebec`). Demande `ffprobe` (503 s'il est absent). |
-| `POST /api/media/strip-quebec` | `{ path, dryRun? }` : retire les pistes audio français québécois sans réencodage (voir ci-dessous). |
+| `GET /api/media/tracks?path=` | `{ path, sizeBytes, tracks }` : pistes vidéo/audio/sous-titres (`index`, `type`, `codec`, `language`, `title`, `default`, `remove`, `quebec`). `remove` : `'vfq'`, `'ad'` ou `null` (raison du retrait) ; `quebec` (= `remove === 'vfq'`) est gardé pour compatibilité. Demande `ffprobe` (503 s'il est absent). |
+| `POST /api/media/strip-quebec` | `{ path, dryRun? }` : retire les pistes VFQ (audio et sous-titres) et d'audiodescription sans réencodage (voir ci-dessous). Le nom de la route est historique. |
+| `POST /api/media/strip-quebec/batch`, `GET` (état), `POST .../cancel` | Même retrait en lot, un fichier à la fois (voir « Pistes VFQ et audiodescription »). |
 | `POST /api/rename/apply` | Après un renommage, les lignes d'index des fichiers concernés sont supprimées et revues au scan suivant. |
 
 `/api/index` est un espace de noms (status, items, scan, ignore…), pas une ressource. Sans base (pas de cache), les routes `/api/index/*` répondent 503.
@@ -86,13 +87,19 @@ L'interface propose un aperçu avant toute modification : sélectionne les fichi
 - Le scan de la bibliothèque est paginé (`GET /api/library/scan?path=&cursor=&limit=`, 1000 fichiers par page par défaut, 5000 max) : il n'y a plus de limite globale. `MAX_SCAN_DEPTH` (défaut 20, de 1 à 64) borne la profondeur des sous-dossiers parcourus.
 - L'application n'a pas d'authentification : à garder sur le réseau local ou derrière un VPN.
 
-## Pistes audio VFQ
+## Pistes VFQ et audiodescription
 
-`POST /api/media/strip-quebec` remuxe le fichier avec `ffmpeg -c copy` (image Docker : `ffmpeg` installé ; en local, `ffmpeg` et `ffprobe` doivent être dans le `PATH`) sans la ou les pistes audio français québécois, dans un temporaire caché du même dossier puis remplacement atomique après vérification. Il faut donc de la place libre pour une seconde copie du fichier.
+`POST /api/media/strip-quebec` remuxe le fichier avec `ffmpeg -c copy` (image Docker : `ffmpeg` installé ; en local, `ffmpeg` et `ffprobe` doivent être dans le `PATH`) sans les pistes à retirer, dans un temporaire caché du même dossier puis remplacement atomique après vérification. Il faut donc de la place libre pour une seconde copie du fichier.
 
-- Une piste n'est retirée que si sa langue est `fr`/`fre`/`fra` **et** que son titre évoque le Québec (`Québec`, `Canadien`, `VFQ`, `VFC`, `fr-CA`). Le code ISO ne distingue pas fr-CA de fr-FR : une VFQ sans titre n'est jamais détectée ni retirée.
+- Sont retirés, et rien d'autre (VFF/TrueFrench, VO, sous-titres VFF, forcés VFF et anglais restent) :
+  - **VFQ** (`remove: "vfq"`) : une piste **audio ou sous-titres** dont la langue est `fr`/`fre`/`fra` (ou `language_ietf` `fr-CA`) **et** dont le titre évoque le Québec, regex `/qu[ée]b|canad|\bvfq\b|\bvfc\b|fr[-_ ]?ca/i` (`Québec`, `Canadien`, `VFQ`, `VFC`, `fr-CA`, y compris « Français Forcé (VFQ) »). Le code ISO ne distingue pas fr-CA de fr-FR : une VFQ sans titre n'est jamais détectée ni retirée.
+  - **Audiodescription** (`remove: "ad"`) : une piste **audio**, quelle que soit sa langue, dont la disposition ffprobe `visual_impaired` vaut 1, ou dont le titre matche `/audio[ -]?desc|description audio/i` (insensible à la casse) ou `/\bAD\b/` (majuscules seulement : « Mad Max » ou « Adventure » ne matchent pas).
 - Refus (422) s'il n'y a rien à retirer ou si le fichier n'aurait plus aucune piste audio ; 409 si le fichier a été modifié depuis moins de `SCAN_MIN_AGE_MINUTES` ou si un retrait est déjà en cours dessus. `dryRun: true` ne modifie rien (`bytesAfter: null`).
 - La requête dure le temps du remux (plusieurs minutes pour un gros fichier sur un NAS).
+
+**Détection au scan.** Chaque ligne de `GET /api/analysis` porte `vfq` (noms historiques : au moins une piste à retirer, VFQ audio/sous-titres ou audiodescription), `vfqTracks` (nombre de pistes à retirer) et `vfqError` (message si ffprobe ne lit pas le fichier ; `vfq` vaut alors `false`, le scan continue). Un seul ffprobe à la fois. Le résultat est mémorisé par (chemin, taille, date) dans la table `probes` de `mediaforge.db`, avec la version de la règle de détection (`DETECTION_VERSION`) : une ligne d'une autre version est ignorée et re-sondée (les fichiers déjà sondés avant l'ajout des sous-titres et de l'audiodescription le sont donc au prochain scan) ; un re-scan ne re-sonde que les fichiers nouveaux ou modifiés (et les illisibles, jamais mémorisés). Si `ffprobe` est absent, le scan continue sans VFQ et `vfqUnavailable` (au niveau de la réponse) porte le message, une seule fois.
+
+**Retrait en lot.** `POST /api/media/strip-quebec/batch` `{ paths }` (1 à 1000 chemins vidéo, tous validés comme ci-dessus : un seul invalide refuse le lot, 400/404 ; 409 si un lot tourne déjà) répond 202 `{ started, total }` et retire les pistes VFQ et d'audiodescription **un fichier à la fois** avec les mêmes garanties que le retrait unitaire. `GET .../batch` donne l'état (il survit au rechargement de la page, pas au redémarrage du serveur) : `state` (`idle|running|done|cancelled`), `cancelRequested`, `total`, `done` (fichiers traités, quel que soit le résultat), `failed` (statut `error`), `current`, `bytesSaved` et `items[]` (`path`, `status` = `pending|running|ok|skipped|error`, `bytesBefore`, `bytesAfter`, `error`). Rien à retirer ou fichier trop récent (409) = `skipped` ; fichier illisible, remux en échec ou disparu = `error` ; le lot continue dans tous les cas. `POST .../batch/cancel` (`{ cancelled }`) s'arrête après le fichier en cours, jamais au milieu d'un remux. Après un retrait réussi (lot ou unitaire), le cache de sonde, la ligne d'analyse et la ligne d'index du fichier sont mis à jour : `vfq` repasse à `false` sans re-scan.
 
 ## Structure
 

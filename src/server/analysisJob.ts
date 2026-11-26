@@ -3,10 +3,12 @@ import path from 'node:path';
 import type { EpisodeDetails } from '../api/provider.js';
 import type { ProviderRegistry } from '../api/registry.js';
 import type { Config } from '../config/env.js';
-import { LibraryPathError, MAX_SCAN_LIMIT, resolveInRoot, scanVideos } from '../core/library.js';
+import { isVideo, LibraryPathError, MAX_SCAN_LIMIT, resolveInRoot, scanVideos } from '../core/library.js';
+import { MediaToolError } from '../core/media/probe.js';
 import type { ScoredMatch } from '../core/matcher.js';
 import type { ParsedMedia } from '../core/types.js';
 import { matchFilename, type Logger, type SearchCache } from './matchService.js';
+import type { ProbeCache } from './probeCache.js';
 
 export const MAX_ROWS = 100_000;
 /** Lignes renvoyées au plus par `snapshot` ; le client reprend avec `nextSeq`. */
@@ -23,7 +25,16 @@ export interface AnalysisItem {
   matches: ScoredMatch[];
   episodes: EpisodeDetails[];
   error: string | null;
+  /** Nom historique : le fichier a au moins une piste à retirer (audio ou sous-titres VFQ, audiodescription ; sonde ffprobe, mémorisée par chemin/taille/date/version de détection). */
+  vfq: boolean;
+  /** Nombre de pistes à retirer (même sens que `vfq`). */
+  vfqTracks: number;
+  /** Échec de la sonde pour ce fichier (illisible par ffprobe) : `vfq` vaut alors false. Jamais renseigné si ffprobe est absent (voir `vfqUnavailable`). */
+  vfqError: string | null;
 }
+
+type VfqFields = Pick<AnalysisItem, 'vfq' | 'vfqTracks' | 'vfqError'>;
+const NO_VFQ: VfqFields = { vfq: false, vfqTracks: 0, vfqError: null };
 
 export interface AnalysisInput {
   /** Dossier relatif à MEDIA_ROOT, scanné récursivement. */
@@ -47,6 +58,8 @@ export class AnalysisJob {
   private total = 0;
   private done = 0;
   private error: string | null = null;
+  // Message unique quand ffprobe est absent : la détection VFQ est coupée pour le reste du job (sans erreur par fichier).
+  private vfqUnavailable: string | null = null;
   // Preuve de vie pour l'UI : fichier en cours et horodatages (ms epoch).
   private currentFile: string | null = null;
   private startedAt: number | null = null;
@@ -57,6 +70,7 @@ export class AnalysisJob {
     private readonly registry: ProviderRegistry,
     private readonly config: Pick<Config, 'mediaRoot' | 'maxScanDepth'>,
     private readonly log: Logger,
+    private readonly probes: ProbeCache,
   ) {}
 
   /** Lance le job ; `false` si un job tourne déjà (ou si le serveur s'arrête). Remplace les résultats précédents. */
@@ -68,6 +82,7 @@ export class AnalysisJob {
     this.total = 0;
     this.done = 0;
     this.error = null;
+    this.vfqUnavailable = null;
     this.currentFile = null;
     this.startedAt = this.updatedAt = Date.now();
     this.finishedAt = null;
@@ -104,6 +119,7 @@ export class AnalysisJob {
       done: this.done,
       scanning: this.scanning,
       error: this.error,
+      vfqUnavailable: this.vfqUnavailable,
       current: this.currentFile,
       startedAt: this.startedAt,
       updatedAt: this.updatedAt,
@@ -158,18 +174,42 @@ export class AnalysisJob {
   private async analyse(file: string, requested: string, cache: SearchCache): Promise<Omit<AnalysisItem, 'seq'>> {
     let mtimeMs: number | null = null;
     let size: number | null = null;
+    let abs: string | null = null;
     try {
-      const st = await stat((await resolveInRoot(this.config.mediaRoot, file)).abs);
-      ({ mtimeMs, size } = st);
+      abs = (await resolveInRoot(this.config.mediaRoot, file)).abs;
+      ({ mtimeMs, size } = await stat(abs));
     } catch {
       // Fichier disparu ou illisible : la ligne est quand même analysée par son nom.
     }
+    // Lancée avant la recherche de métadonnées pour que les deux attentes se chevauchent ; ne rejette jamais. Un seul ffprobe à la fois (job séquentiel).
+    const probing = abs && mtimeMs !== null && size !== null ? this.probeVfq(file, abs, size, mtimeMs) : NO_VFQ;
     try {
       const { error, parsed, provider, matches, episodes } = await matchFilename(this.registry, path.posix.basename(file), requested, this.log, cache);
-      return { path: file, mtimeMs, size, parsed, provider, matches: matches.slice(0, 5), episodes: episodes.slice(0, 1), error: error?.message ?? null };
+      return { path: file, mtimeMs, size, parsed, provider, matches: matches.slice(0, 5), episodes: episodes.slice(0, 1), error: error?.message ?? null, ...(await probing) };
     } catch (err) {
       this.log.warn({ err, file }, 'Analyse en erreur');
-      return { path: file, mtimeMs, size, parsed: null, provider: null, matches: [], episodes: [], error: err instanceof Error ? err.message : String(err) };
+      return { path: file, mtimeMs, size, parsed: null, provider: null, matches: [], episodes: [], error: err instanceof Error ? err.message : String(err), ...(await probing) };
     }
+  }
+
+  /** Sonde les pistes (via le cache) ; une erreur de sonde n'échoue jamais l'analyse. ffprobe absent : signalé une fois, sonde coupée pour la suite du job. */
+  private async probeVfq(file: string, abs: string, size: number, mtimeMs: number): Promise<VfqFields> {
+    if (this.vfqUnavailable || !isVideo(file)) return NO_VFQ;
+    try {
+      const vfqTracks = await this.probes.vfqTracks(file, abs, size, mtimeMs);
+      return { vfq: vfqTracks > 0, vfqTracks, vfqError: null };
+    } catch (err) {
+      if (err instanceof MediaToolError && err.status === 503) {
+        this.vfqUnavailable = err.message;
+        this.log.warn({ err }, 'Détection VFQ désactivée pour ce job');
+        return NO_VFQ;
+      }
+      return { ...NO_VFQ, vfqError: err instanceof MediaToolError ? err.message : 'Sonde impossible.' };
+    }
+  }
+
+  /** Après un retrait réussi : met à jour la ligne déjà produite (le fichier a changé de taille et de date), sans nouveau scan. */
+  markStripped(file: string, size: number, mtimeMs: number): void {
+    for (const row of this.rows) if (row.path === file) Object.assign(row, { vfq: false, vfqTracks: 0, vfqError: null, size, mtimeMs });
   }
 }

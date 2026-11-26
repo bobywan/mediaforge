@@ -181,6 +181,11 @@ export class LibraryIndex {
     this.markDuplicates();
   }
 
+  /** Nouvelle taille et date d'un fichier réécrit sous le même nom (retrait de pistes) : son verdict reste valable, il n'est pas revérifié auprès des fournisseurs. */
+  restat(path: string, size: number, mtimeMs: number): void {
+    this.db.prepare('UPDATE files SET size = ?, mtime = ? WHERE path = ?').run(size, Math.floor(mtimeMs), path);
+  }
+
   /** (Dés)ignore des fichiers indexés ; renvoie le nombre de lignes modifiées. Les chemins inconnus sont sans effet. */
   setIgnored(paths: string[], ignored: boolean): number {
     const upd = this.db.prepare(
