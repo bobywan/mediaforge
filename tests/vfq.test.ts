@@ -189,7 +189,7 @@ describe('version de détection du cache de sonde', () => {
     db.exec('CREATE TABLE probes (path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, vfq_tracks INTEGER NOT NULL)');
     db.prepare("INSERT INTO probes VALUES ('A.mkv', ?, ?, 0)").run(size, Math.floor(mtimeMs)); // ancienne règle : « 0 piste VFQ », même taille et date
     const probes = new ProbeCache(db);
-    expect(rowOf(db)).toMatchObject({ vfq_tracks: 0, detection: DETECTION_VERSION - 1 });
+    expect(rowOf(db)).toMatchObject({ vfq_tracks: 0, detection: 1 }); // lignes d'avant la version : valeur par défaut de la colonne ajoutée
     expect(await probes.vfqTracks('A.mkv', file, size, mtimeMs)).toBe(1);
     expect(probeSpy).toHaveBeenCalledTimes(1);
     expect(rowOf(db)).toEqual({ vfq_tracks: 1, detection: DETECTION_VERSION });
@@ -225,6 +225,15 @@ describe.skipIf(!hasFfmpeg)('fichier type Encanto : scan et lot', () => {
     const by = Object.fromEntries(job.snapshot(0).items.map((i) => [i.path, i]));
     expect(by['Encanto.mkv']).toMatchObject({ vfq: true, vfqTracks: 4, vfqError: null });
     expect(by['Propre.mkv']).toMatchObject({ vfq: false, vfqTracks: 0 });
+  });
+
+  it('un fichier dont le retrait serait refusé (VFQ + audiodescription seuls) n’est pas « à nettoyer »', async () => {
+    const refused = path.join(tmp, 'refuse');
+    await makeMultiMkv(path.join(refused, 'SansVO.mkv'), [{ language: 'fre', title: 'Français (VFQ)', disposition: 'default' }, { language: 'eng', disposition: 'visual_impaired' }], [{ language: 'fre', title: 'Français (VFQ)' }]);
+    const job = mkJob(refused);
+    job.start({ dir: '' });
+    await job.idle();
+    expect(job.snapshot(0).items[0]).toMatchObject({ path: 'SansVO.mkv', vfq: false, vfqTracks: 0, vfqError: null });
   });
 
   it('lot réel : le fichier est nettoyé, le propre est ignoré, la VFF et la VO restent', async () => {

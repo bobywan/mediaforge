@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
-import { DETECTION_VERSION, probeTracks } from '../core/media/probe.js';
+import { DETECTION_VERSION, MediaToolError, probeTracks } from '../core/media/probe.js';
+import { planStrip } from '../core/media/strip.js';
 
 /**
  * Nombre de pistes à retirer (VFQ audio/sous-titres, audiodescription) par fichier, mémorisé par (chemin, taille, date, version de détection) : un fichier inchangé n'est pas re-sondé par ffprobe.
@@ -19,7 +20,13 @@ export class ProbeCache {
     const mtime = Math.floor(mtimeMs);
     const hit = this.db.prepare('SELECT vfq_tracks FROM probes WHERE path = ? AND size = ? AND mtime = ? AND detection = ?').get(rel, size, mtime, DETECTION_VERSION);
     if (hit) return Number(hit.vfq_tracks);
-    const n = (await probeTracks(abs)).tracks.filter((t) => t.remove).length;
+    // 0 si le retrait serait refusé (rien à retirer, ou plus aucun audio après) : sinon le fichier resterait « à nettoyer » sans pouvoir l'être.
+    let n = 0;
+    try {
+      n = planStrip((await probeTracks(abs)).tracks).removed.length;
+    } catch (err) {
+      if (!(err instanceof MediaToolError && err.noop)) throw err;
+    }
     this.set(rel, size, mtimeMs, n);
     return n;
   }

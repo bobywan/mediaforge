@@ -53,7 +53,7 @@ const AD_ABBR = /\bAD\b/; // sensible à la casse : « Mad Max » ou « Adventur
  * Version de la règle de détection ci-dessous : à incrémenter à chaque changement, le cache de sonde ignore les lignes d'une autre version.
  * 2 : sous-titres VFQ et audiodescription (1 : audio VFQ seulement).
  */
-export const DETECTION_VERSION = 2;
+export const DETECTION_VERSION = 3;
 
 /**
  * Pourquoi une piste doit être retirée, ou `null`.
