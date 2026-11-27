@@ -36,8 +36,9 @@ services:
       - "${MEDIA_PATH:-./media}/Download:/media/Download"
       # Cache des fournisseurs (SQLite) : persiste entre les redémarrages.
       - "${DATA_PATH:-./data}:/data"
-    # Si le NAS impose des droits précis sur la bibliothèque, décommenter et adapter :
-    # user: "1000:1000"
+    # Utilisateur du processus : il doit pouvoir écrire dans la bibliothèque et dans DATA_PATH (renommage, retrait de pistes).
+    # Par défaut 1000:1000 (utilisateur `node` de l'image) ; sur le NAS, renseigner PUID et PGID (commande `id <utilisateur>`).
+    user: "${PUID:-1000}:${PGID:-1000}"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
       interval: 30s

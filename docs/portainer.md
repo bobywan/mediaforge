@@ -28,11 +28,13 @@ Portainer → Stacks → Add stack → **Repository**
 | `SCAN_MIN_AGE_MINUTES` | fichier modifié depuis moins de N minutes ignoré (téléchargement en cours), défaut `10`, `0` = désactivé |
 | `SCAN_BATCH` | fichiers vérifiés par lot (défaut `200`, unité de commit et de reprise) |
 | `SCAN_DRAIN` | `true` (défaut) : un scan enchaîne les lots jusqu'à épuisement ; `false` : un lot par scan |
+| `PUID` / `PGID` | UID et GID du conteneur (défaut `1000` / `1000`). À régler sur le propriétaire de la bibliothèque et de `DATA_PATH` : `id <utilisateur>` en SSH sur le NAS. Sans droit d'écriture, le renommage et le retrait de pistes échouent |
 
 ## 4. Deploy the stack
-L'image est construite sur le NAS (premier build : quelques minutes). Vérification : `http://IP_DU_NAS:3000/api/health` renvoie `{"status":"ok"}`.
+L'image est téléchargée depuis GHCR (`ghcr.io/bobywan/mediaforge:latest`), construite par GitHub Actions à chaque push sur `main` : pas de build sur le NAS. Vérification : `http://IP_DU_NAS:3000/api/health` renvoie `{"status":"ok"}`.
 
 ## Remarques
-- Droits sur la bibliothèque : si besoin, décommenter `user: "UID:GID"` dans `docker-compose.yml`.
+- Droits sur la bibliothèque : renseigner les variables de stack `PUID` et `PGID` (voir tableau ci-dessus), puis « Update the stack ». Le retrait de pistes remplace le fichier : il appartient ensuite à cet utilisateur.
+- Le dépôt étant la source du compose, l'onglet Editor de la stack est en lecture seule : modifier le fichier dans le dépôt, puis « Pull and redeploy ».
 - Pas d'authentification dans l'application : ne pas l'exposer sur Internet (réseau local ou VPN uniquement).
 - Mise à jour : « Pull and redeploy » dans la stack.
