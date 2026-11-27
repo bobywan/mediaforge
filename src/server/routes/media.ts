@@ -19,10 +19,13 @@ async function resolveVideo(mediaRoot: string, rel: string): Promise<string> {
 /** Appelé après un retrait réussi avec la nouvelle taille et date du fichier (caches de sonde, d'analyse et d'index à rafraîchir). */
 export type OnStripped = (rel: string, size: number, mtimeMs: number) => void;
 
-/** Retrait des pistes VFQ et d'audiodescription d'un fichier relatif (mêmes gardes de chemin que les routes) ; prévient `onStripped` si le fichier a vraiment été réécrit. */
-export async function stripVideo(mediaRoot: string, rel: string, opts: { dryRun?: boolean | undefined; minAgeMs: number }, onStripped: OnStripped): Promise<StripResult> {
+/** VO (ISO 639-1) d'un fichier relatif ; `null` : inconnue ou retrait par langue désactivé (jamais de retrait de langue sans VO). */
+export type ResolveVo = (rel: string) => Promise<string | null>;
+
+/** Retrait des pistes VFQ, d'audiodescription et d'autres langues d'un fichier relatif (mêmes gardes de chemin que les routes) ; prévient `onStripped` si le fichier a vraiment été réécrit. */
+export async function stripVideo(mediaRoot: string, rel: string, opts: { dryRun?: boolean | undefined; minAgeMs: number; resolveVo: ResolveVo }, onStripped: OnStripped): Promise<StripResult> {
   const abs = await resolveVideo(mediaRoot, rel);
-  const result = await stripQuebecAudio(abs, opts);
+  const result = await stripQuebecAudio(abs, { dryRun: opts.dryRun, minAgeMs: opts.minAgeMs, originalLanguage: await opts.resolveVo(rel) });
   if (!result.dryRun) {
     const { size, mtimeMs } = await stat(abs);
     onStripped(rel, size, mtimeMs);
@@ -39,27 +42,28 @@ function fail(request: FastifyRequest, reply: FastifyReply, err: unknown) {
   throw err;
 }
 
-export function registerMediaRoutes(app: FastifyInstance, mediaRoot: string, minAgeMs: number, batch: StripBatchJob, onStripped: OnStripped): void {
+export function registerMediaRoutes(app: FastifyInstance, mediaRoot: string, minAgeMs: number, batch: StripBatchJob, onStripped: OnStripped, resolveVo: ResolveVo): void {
   app.get<{ Querystring: { path: string } }>(
     '/api/media/tracks',
     { schema: { querystring: { type: 'object', required: ['path'], properties: { path: relPath } } } },
     async (request, reply) => {
       try {
         const abs = await resolveVideo(mediaRoot, request.query.path);
-        return { path: request.query.path, ...(await probeTracks(abs)) };
+        const originalLanguage = await resolveVo(request.query.path);
+        return { path: request.query.path, originalLanguage, ...(await probeTracks(abs, originalLanguage)) };
       } catch (err) {
         return fail(request, reply, err);
       }
     },
   );
 
-  // Les chemins `strip-quebec*` sont historiques (à l'origine seul l'audio VFQ était retiré) : conservés pour ne pas casser l'API ; ils retirent aussi sous-titres VFQ et audiodescription.
+  // Les chemins `strip-quebec*` sont historiques (à l'origine seul l'audio VFQ était retiré) : conservés pour ne pas casser l'API ; ils retirent aussi sous-titres VFQ, audiodescription et pistes d'une autre langue que la VO et le français.
   app.post<{ Body: { path: string; dryRun?: boolean } }>(
     '/api/media/strip-quebec',
     { schema: { body: { type: 'object', required: ['path'], properties: { path: relPath, dryRun: { type: 'boolean' } } } } },
     async (request, reply) => {
       try {
-        const result = await stripVideo(mediaRoot, request.body.path, { dryRun: request.body.dryRun, minAgeMs }, onStripped);
+        const result = await stripVideo(mediaRoot, request.body.path, { dryRun: request.body.dryRun, minAgeMs, resolveVo }, onStripped);
         if (!result.dryRun) request.log.info({ path: request.body.path, removed: result.removed.length, bytesBefore: result.bytesBefore, bytesAfter: result.bytesAfter }, 'Pistes VFQ / audiodescription retirées');
         return result;
       } catch (err) {

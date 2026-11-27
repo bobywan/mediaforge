@@ -29,6 +29,7 @@ Portainer → Stacks → Add stack → **Repository**
 | `SCAN_BATCH` | fichiers vérifiés par lot (défaut `200`, unité de commit et de reprise) |
 | `SCAN_DRAIN` | `true` (défaut) : un scan enchaîne les lots jusqu'à épuisement ; `false` : un lot par scan |
 | `RENAME_KEEP_FOLDER` | `true` : le renommage garde le fichier dans son dossier (pas de déplacement Download → Films). Nécessaire avec Docker : chaque dossier est un volume distinct, un déplacement entre eux échoue (« entre deux volumes ») ; défaut `false` |
+| `STRIP_OTHER_LANGUAGES` | `true` (défaut) : le retrait de pistes enlève aussi les audio et sous-titres ni en VO (langue originale donnée par TMDb) ni en français ; VO inconnue = aucun retrait par langue ; `false` : seuls VFQ et audiodescription |
 | `PUID` / `PGID` | UID et GID du conteneur (défaut `1000` / `1000`). À régler sur le propriétaire de la bibliothèque et de `DATA_PATH` : `id <utilisateur>` en SSH sur le NAS. Sans droit d'écriture, le renommage et le retrait de pistes échouent |
 
 ## 4. Deploy the stack

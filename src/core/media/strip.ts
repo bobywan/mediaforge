@@ -23,11 +23,11 @@ const isDefaultAudio = (t: Track): boolean => t.type === 'audio' && t.default;
 // Un seul remux à la fois par fichier : sinon le nettoyage du temporaire de l'un supprimerait celui de l'autre.
 const inProgress = new Set<string>();
 
-/** Sépare les pistes à retirer (audio et sous-titres VFQ, audiodescription : `remove` donne la raison) de celles à garder ; refuse le no-op et un fichier qui n'aurait plus d'audio. */
+/** Sépare les pistes à retirer (audio et sous-titres VFQ ou d'une autre langue que la VO et le français, audiodescription : `remove` donne la raison) de celles à garder ; refuse le no-op et un fichier qui n'aurait plus d'audio. */
 export function planStrip(tracks: Track[]): { removed: Track[]; kept: Track[] } {
   const removed = tracks.filter((t) => t.remove);
   const kept = tracks.filter((t) => !t.remove);
-  if (removed.length === 0) throw new MediaToolError('Aucune piste VFQ ni audiodescription détectée : rien à retirer.', 422, { noop: true });
+  if (removed.length === 0) throw new MediaToolError("Aucune piste VFQ, audiodescription ou d'une autre langue détectée : rien à retirer.", 422, { noop: true });
   if (!kept.some((t) => t.type === 'audio')) throw new MediaToolError('Retirer ces pistes ne laisserait aucune piste audio : refusé.', 422, { noop: true });
   return { removed, kept };
 }
@@ -41,13 +41,13 @@ export function buildStripArgs(input: string, output: string, removeIndexes: num
 }
 
 /**
- * Retire les pistes VFQ (audio et sous-titres) et d'audiodescription sans réencoder : remux dans un temporaire caché du même dossier (même conteneur),
+ * Retire les pistes VFQ (audio et sous-titres), d'audiodescription et des autres langues que la VO (`originalLanguage`) et le français sans réencoder : remux dans un temporaire caché du même dossier (même conteneur),
  * vérification par ffprobe, puis rename atomique sur l'original. En cas d'échec le temporaire est supprimé et l'original reste intact.
  * Le nom (et celui des routes `/api/media/strip-quebec*`) est historique : à l'origine seul l'audio VFQ était retiré ; il est conservé pour ne pas casser l'API.
  */
-export async function stripQuebecAudio(absPath: string, { dryRun = false, minAgeMs = 0 }: { dryRun?: boolean; minAgeMs?: number } = {}): Promise<StripResult> {
+export async function stripQuebecAudio(absPath: string, { dryRun = false, minAgeMs = 0, originalLanguage = null }: { dryRun?: boolean; minAgeMs?: number; originalLanguage?: string | null } = {}): Promise<StripResult> {
   const st = await stat(absPath); // pris avant ffprobe : sert aussi à détecter une modification pendant le remux
-  const before = await probeTracks(absPath);
+  const before = await probeTracks(absPath, originalLanguage);
   const { removed, kept } = planStrip(before.tracks);
   if (dryRun) return { dryRun, removed, kept, bytesBefore: before.sizeBytes, bytesAfter: null };
 

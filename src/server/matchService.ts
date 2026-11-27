@@ -96,3 +96,18 @@ export async function matchFilename(
   }
   return { parsed, provider: result.provider, matches, episodes, ...(transient ? { transient: true as const } : {}) };
 }
+
+/** VO (ISO 639-1) du meilleur match qui en porte une ; `null` si inconnue (la détection par langue est alors coupée : jamais de retrait sur une VO incertaine). */
+export function originalLanguageOf(matches: MediaMatch[]): string | null {
+  return matches.find((m) => m.originalLanguage)?.originalLanguage ?? null;
+}
+
+/** VO d'un fichier relatif (recherche sur son nom, `auto`) ; `null` si inconnue ou si la recherche échoue. */
+export async function resolveOriginalLanguage(registry: ProviderRegistry, rel: string, log?: Logger): Promise<string | null> {
+  try {
+    return originalLanguageOf((await matchFilename(registry, rel.split('/').pop()!, 'auto', log)).matches);
+  } catch (err) {
+    log?.warn({ err }, 'VO introuvable');
+    return null;
+  }
+}

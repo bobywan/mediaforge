@@ -249,7 +249,7 @@
     </div>
     <div id="checkMain">
       <div class="card" id="vfqHint" hidden>
-        <p><b id="vfqHintN"></b> des pistes à nettoyer : audio ou sous-titres français québécois (VFQ), audiodescription. Tu peux les retirer pour ne garder que le reste.</p>
+        <p><b id="vfqHintN"></b> des pistes à nettoyer : audio ou sous-titres français québécois (VFQ), audiodescription, ou autres langues que la version originale et le français. Tu peux les retirer pour ne garder que le reste.</p>
         <div class="actions"><button class="btn" data-go="langs">Nettoyer les langues</button></div>
       </div>
       <div id="slotCheck"></div>
@@ -312,7 +312,7 @@
     </div>
     <div class="card empty" id="langsEmpty">
       <h2>Pas encore de résultats</h2>
-      <p>Lance d'abord une analyse : MediaForge repère alors les fichiers qui contiennent de l'audio ou des sous-titres français québécois (VFQ), ou une piste d'audiodescription.</p>
+      <p>Lance d'abord une analyse : MediaForge repère alors les fichiers qui contiennent de l'audio ou des sous-titres français québécois (VFQ), une piste d'audiodescription, ou des pistes dans une autre langue que la version originale et le français.</p>
       <div class="actions"><button class="btn primary" data-go="scan">Aller scanner mon dossier</button></div>
     </div>
     <div class="card empty" id="langsClean" hidden>
@@ -321,7 +321,7 @@
     </div>
     <div id="langsMain" hidden>
       <div class="card">
-        <p>MediaForge retire uniquement l'audio VFQ, les sous-titres VFQ et les pistes d'audiodescription (quelle que soit leur langue) et garde tout le reste : VFF, version originale, autres sous-titres, image. <b>Le fichier d'origine est remplacé, sans sauvegarde.</b></p>
+        <p>MediaForge retire l'audio VFQ, les sous-titres VFQ, les pistes d'audiodescription (quelle que soit leur langue) et les pistes audio ou sous-titres dans une autre langue que la version originale et le français. Il garde le reste : VFF, version originale, image. Si la version originale est inconnue, les autres langues ne sont pas touchées. <b>Le fichier d'origine est remplacé, sans sauvegarde.</b></p>
         <p class="muted">Pour voir le détail d'un fichier avant d'agir, clique sur « Pistes » : tu pourras simuler le retrait. Limite connue : dans un fichier mp4, la VFQ n'est repérée que si le titre de la piste le dit clairement ; le format mkv est recommandé.</p>
       </div>
       <div id="slotLangs" style="margin-top:24px"></div>
@@ -330,7 +330,7 @@
         <button class="btn" data-act="all">Tout sélectionner</button>
         <button class="btn" data-act="none">Tout désélectionner</button>
         <span class="grow"></span>
-        <button class="btn danger" id="stripBtn" disabled>Retirer VFQ et audiodescription</button>
+        <button class="btn danger" id="stripBtn" disabled>Retirer VFQ, audiodescription et autres langues</button>
       </div>
       <p class="muted" id="stripMsg" role="status" aria-live="polite"></p>
     </div>
@@ -393,6 +393,7 @@
   <h2 id="trkT">Pistes du fichier</h2>
   <p class="mono" id="trkPath"></p>
   <div class="tbl"><table aria-label="Pistes du fichier"><thead><tr><th>N°</th><th>Type</th><th>Langue</th><th>Titre</th><th>Format</th></tr></thead><tbody id="trkBody"></tbody></table></div>
+  <p id="trkOrig" class="muted"></p>
   <p id="trkMsg" role="status" aria-live="polite" class="muted"></p>
   <div id="trkPlan"></div>
   <div class="actions"><button class="btn" id="trkClose">Fermer</button><button class="btn danger" id="trkStrip" hidden></button></div>
@@ -434,7 +435,7 @@
     scan: ['Étape 1 sur 3', 'Choisis ce que tu veux ', 'analyser', "MediaForge lit les noms de tes fichiers et cherche de quoi il s'agit (film, série, anime). Rien n'est modifié."],
     check: ['Étape 2 sur 3', 'Vérifie ce qui a été ', 'trouvé', 'Chaque ligne montre ce que MediaForge a reconnu. Coche les fichiers à renommer, puis passe à la suite.'],
     apply: ['Étape 3 sur 3', 'Renomme en toute ', 'sécurité', "Tu vois l'aperçu de chaque nouveau nom. Rien ne change tant que tu n'as pas confirmé."],
-    langs: ['Bonus', 'Nettoie les ', 'langues', "Retire l'audio et les sous-titres VFQ et l'audiodescription de plusieurs fichiers d'un coup, en gardant le reste."],
+    langs: ['Bonus', 'Nettoie les ', 'langues', "Retire l'audio et les sous-titres VFQ, l'audiodescription et les autres langues (hors version originale et français) de plusieurs fichiers d'un coup."],
   };
   const slots = { check: $('slotCheck'), langs: $('slotLangs') };
   let view = null;
@@ -536,7 +537,7 @@
     td(tr, 'hm', p.season != null || p.episodes?.length ? `S${p.season ?? '?'} É${p.episodes?.join(',') || '—'}` : '');
     td(tr, 'hm', [p.resolution, p.source, p.videoCodec].filter(Boolean).join(' · '));
     const lc = td(tr, '');
-    if (r.vfq) lc.append(el('span', { className: 'badge warn', title: plural(r.vfqTracks, 'piste à retirer', 'pistes à retirer') + ' (audio ou sous-titres VFQ, audiodescription)', textContent: 'À nettoyer' }), ' ');
+    if (r.vfq) lc.append(el('span', { className: 'badge warn', title: plural(r.vfqTracks, 'piste à retirer', 'pistes à retirer') + ' (audio ou sous-titres VFQ, audiodescription, autre langue)', textContent: 'À nettoyer' }), ' ');
     else if (r.vfqError) lc.append(el('span', { className: 'badge warn', title: r.vfqError, textContent: '? Illisible' }), ' ');
     if (!r.local) { const b = el('button', { className: 'btn ghost mini', textContent: 'Pistes' }); b.dataset.trk = r.path; b.setAttribute('aria-label', 'Voir les pistes de ' + r.path); lc.append(b); }
     return tr;
@@ -648,7 +649,7 @@
     say($('selInfoC'), nC ? `${plural(nC, 'fichier coché', 'fichiers cochés')}.` : 'Aucun fichier coché.');
     $('planBtn').disabled = !nC; $('planBtn').textContent = nC ? `Préparer le renommage de ${plural(nC, 'fichier', 'fichiers')}` : 'Préparer le renommage';
     say($('selInfoL'), nV ? `${plural(nV, 'fichier sélectionné', 'fichiers sélectionnés')}.` : 'Aucun fichier sélectionné.');
-    $('stripBtn').disabled = !nV || batchRunning; $('stripBtn').textContent = nV ? `Retirer VFQ et audiodescription de ${plural(nV, 'fichier', 'fichiers')}` : 'Retirer VFQ et audiodescription';
+    $('stripBtn').disabled = !nV || batchRunning; $('stripBtn').textContent = nV ? `Retirer VFQ, audiodescription et autres langues de ${plural(nV, 'fichier', 'fichiers')}` : 'Retirer VFQ, audiodescription et autres langues';
     $('navVfq').hidden = !cnt.vfq; say($('navVfq'), cnt.vfq);
     $('navVfq').setAttribute('aria-label', plural(cnt.vfq, 'fichier à nettoyer', 'fichiers à nettoyer'));
     const has = rows.length > 0;
@@ -1068,8 +1069,9 @@
   const trkDlg = $('trkDlg'), trkBody = $('trkBody'), trkStrip = $('trkStrip');
   let trkPath = null, trkTok = 0, trkPlanned = false;
   const TYPES = { audio: 'Audio', subtitle: 'Sous-titres', video: 'Vidéo' };
-  const REASONS = { vfq: 'Audio ou sous-titres français québécois (VFQ)', ad: 'Audiodescription' };
-  const STRIP_LABEL = 'Retirer VFQ et audiodescription de ce fichier';
+  const REASONS = { vfq: 'Audio ou sous-titres français québécois (VFQ)', ad: 'Audiodescription', lang: 'Autre langue que la version originale et le français' };
+  const SHORT = { vfq: ['VFQ', 'VFQ'], ad: ['AD', 'audiodescription'], lang: ['Autre langue', 'autre langue'] }; // [badge, texte du plan]
+  const STRIP_LABEL = 'Retirer VFQ, audiodescription et autres langues de ce fichier';
   const trkLabel = t => `${TYPES[t.type] ?? t.type}${t.type === 'video' ? '' : ' · ' + (t.language || 'langue inconnue')}${t.title ? ' · ' + t.title : ''} (n° ${t.index}, ${t.codec})`;
   document.addEventListener('click', e => { const b = e.target.closest('button[data-trk]'); if (b) showTracks(b.dataset.trk); });
   $('trkClose').onclick = () => trkDlg.close();
@@ -1081,25 +1083,28 @@
     trkBody.replaceChildren(...r.data.tracks.filter(t => t.type !== 'video').map(t => { // une piste vidéo n'a pas de langue à vérifier
       const tr = el('tr'); tr.className = t.remove ? 'q' : '';
       td(tr, '', t.index); td(tr, '', TYPES[t.type] ?? t.type);
-      td(tr, '', t.language || '?', t.remove ? el('span', { className: 'badge warn', title: REASONS[t.remove], textContent: t.remove === 'ad' ? 'AD' : 'VFQ' }) : '');
+      td(tr, '', t.language || '?', t.remove ? el('span', { className: 'badge warn', title: REASONS[t.remove], textContent: SHORT[t.remove][0] }) : '');
       td(tr, '', t.title ?? ''); td(tr, '', t.codec);
       return tr;
     }));
     say($('trkMsg'), `${plural(trkBody.children.length, 'piste audio ou sous-titres', 'pistes audio et sous-titres')}, fichier de ${fmtBytes(r.data.sizeBytes)}.`);
     trkStrip.hidden = !r.data.tracks.some(t => t.remove);
+    const ol = r.data.originalLanguage; // null = VO inconnue : le serveur ne retire alors rien par langue
+    let name = ol; try { name = new Intl.DisplayNames(['fr'], { type: 'language' }).of(ol); } catch {}
+    say($('trkOrig'), ol ? `Langue d'origine : ${name}` : "Langue d'origine inconnue : seules les pistes VFQ et audiodescription sont retirées");
   }
 
   async function showTracks(path) {
     const tok = ++trkTok; trkPath = path; trkPlanned = false;
     say($('trkPath'), path); $('trkPlan').replaceChildren(); say($('trkMsg'), 'Lecture des pistes…');
-    trkBody.replaceChildren(); trkStrip.hidden = true; trkStrip.disabled = false; trkStrip.textContent = STRIP_LABEL;
+    trkBody.replaceChildren(); $('trkOrig').textContent = ''; trkStrip.hidden = true; trkStrip.disabled = false; trkStrip.textContent = STRIP_LABEL;
     if (!trkDlg.open) trkDlg.showModal();
     await fillTracks(path, tok);
   }
 
-  // Plan en deux listes, une piste par ligne ; la raison d'un retrait (VFQ ou audiodescription) est écrite, pas seulement colorée.
+  // Plan en deux listes, une piste par ligne ; la raison d'un retrait (VFQ, audiodescription ou autre langue) est écrite, pas seulement colorée.
   function drawPlan(r, note = '') {
-    const list = (title, tracks, why) => [el('h3', { textContent: `${title} (${tracks.length})` }), el('ul', {}, ...tracks.map(t => el('li', { textContent: trkLabel(t) + (why && t.remove ? ` — ${t.remove === 'ad' ? 'audiodescription' : 'VFQ'}` : '') })))];
+    const list = (title, tracks, why) => [el('h3', { textContent: `${title} (${tracks.length})` }), el('ul', {}, ...tracks.map(t => el('li', { textContent: trkLabel(t) + (why && t.remove ? ` — ${SHORT[t.remove][1]}` : '') })))];
     $('trkPlan').replaceChildren(...list('Sera retiré', r.removed, true), ...list('Sera conservé', r.kept, false), ...(note ? [el('p', { className: 'muted', textContent: note })] : []));
   }
 
@@ -1176,7 +1181,7 @@
     $('batch').hidden = !show;
     if (!show) return;
     const run = s.state === 'running', ok = s.items.filter(i => i.status === 'ok').length, skipped = s.items.filter(i => i.status === 'skipped').length;
-    say($('batchT'), run ? (s.cancelRequested ? 'Arrêt après le fichier en cours…' : 'Retrait VFQ et audiodescription en cours') : s.state === 'cancelled' ? 'Retrait arrêté' : 'Retrait terminé');
+    say($('batchT'), run ? (s.cancelRequested ? 'Arrêt après le fichier en cours…' : 'Retrait VFQ, audiodescription et autres langues en cours') : s.state === 'cancelled' ? 'Retrait arrêté' : 'Retrait terminé');
     const pb = $('batchPb');
     pb.setAttribute('aria-valuenow', Math.round(s.done / s.total * 100)); pb.firstElementChild.style.width = s.done / s.total * 100 + '%';
     pb.hidden = !run;
@@ -1201,7 +1206,7 @@
     const n = plural(paths.length, 'fichier', 'fichiers');
     const ok = await ask({
       title: `Retirer VFQ et audiodescription de ${n} ?`,
-      body: [`Seront retirés de ${n} : l'audio VFQ, les sous-titres VFQ et les pistes d'audiodescription (quelle que soit leur langue). Tout le reste est conservé : VFF, version originale, autres sous-titres, image.`, 'Le fichier d\'origine est remplacé, sans sauvegarde : il sera impossible de revenir en arrière.', 'Les fichiers sont traités un par un. Tu peux arrêter à tout moment : le fichier en cours est terminé, les suivants ne sont pas touchés.'],
+      body: [`Seront retirés de ${n} : l'audio VFQ, les sous-titres VFQ, les pistes d'audiodescription (quelle que soit leur langue) et les pistes audio ou sous-titres dans une autre langue que la version originale et le français. Tout le reste est conservé : VFF, version originale, image.`, 'Le fichier d\'origine est remplacé, sans sauvegarde : il sera impossible de revenir en arrière.', 'Les fichiers sont traités un par un. Tu peux arrêter à tout moment : le fichier en cours est terminé, les suivants ne sont pas touchés.'],
       ok: `Oui, retirer de ${n}`, danger: true,
     });
     if (!ok) return;

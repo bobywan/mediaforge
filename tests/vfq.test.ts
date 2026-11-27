@@ -48,7 +48,7 @@ const provider: MetadataProvider = {
 };
 
 const mkJob = (mediaRoot: string, probes = new ProbeCache(), log: { warn: (o: object, m?: string) => void } = { warn: () => {} }) =>
-  new AnalysisJob(new ProviderRegistry([provider]), { mediaRoot, maxScanDepth: 5 }, log, probes);
+  new AnalysisJob(new ProviderRegistry([provider]), { mediaRoot, maxScanDepth: 5, stripOtherLanguages: true }, log, probes);
 
 async function until<T>(read: () => Promise<T> | T, ok: (v: T) => boolean): Promise<T> {
   for (let i = 0; i < 400; i++) {

@@ -19,6 +19,7 @@ import { registerMediaRoutes, stripVideo } from './routes/media.js';
 import { registerParseRoutes } from './routes/parse.js';
 import { registerRenameRoutes } from './routes/rename.js';
 import { registerProviderRoutes } from './routes/providers.js';
+import { resolveOriginalLanguage } from './matchService.js';
 import { ProbeCache } from './probeCache.js';
 import { StripBatchJob } from './stripBatch.js';
 
@@ -76,8 +77,9 @@ export async function buildApp({ config, registry, cache }: AppOptions): Promise
     index?.restat(rel, size, mtimeMs);
   };
   const minAgeMs = config.scanMinAgeMinutes * 60_000;
-  const stripBatch = new StripBatchJob((rel) => stripVideo(config.mediaRoot, rel, { minAgeMs }, onStripped), app.log);
-  registerMediaRoutes(app, config.mediaRoot, minAgeMs, stripBatch, onStripped);
+  const resolveVo = (rel: string) => (config.stripOtherLanguages ? resolveOriginalLanguage(providers, rel, app.log) : Promise.resolve(null));
+  const stripBatch = new StripBatchJob((rel) => stripVideo(config.mediaRoot, rel, { minAgeMs, resolveVo }, onStripped), app.log);
+  registerMediaRoutes(app, config.mediaRoot, minAgeMs, stripBatch, onStripped, resolveVo);
   // Les runs en cours doivent finir avant la fermeture de la base.
   app.addHook('onClose', async () => {
     await Promise.all([indexer?.stop(), analysis.shutdown(), stripBatch.shutdown()]);

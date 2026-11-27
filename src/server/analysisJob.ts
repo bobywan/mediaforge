@@ -7,7 +7,7 @@ import { isVideo, LibraryPathError, MAX_SCAN_LIMIT, resolveInRoot, scanVideos } 
 import { MediaToolError } from '../core/media/probe.js';
 import type { ScoredMatch } from '../core/matcher.js';
 import type { ParsedMedia } from '../core/types.js';
-import { matchFilename, type Logger, type SearchCache } from './matchService.js';
+import { matchFilename, originalLanguageOf, type Logger, type SearchCache } from './matchService.js';
 import type { ProbeCache } from './probeCache.js';
 
 export const MAX_ROWS = 100_000;
@@ -25,9 +25,11 @@ export interface AnalysisItem {
   matches: ScoredMatch[];
   episodes: EpisodeDetails[];
   error: string | null;
-  /** Nom historique : le fichier a au moins une piste à retirer (audio ou sous-titres VFQ, audiodescription ; sonde ffprobe, mémorisée par chemin/taille/date/version de détection). */
+  /** Langue originale (ISO 639-1) du meilleur match qui en porte une ; `null` : inconnue, ou `STRIP_OTHER_LANGUAGES=false`. */
+  originalLanguage: string | null;
+  /** Nom historique : le fichier a au moins une piste à retirer (VFQ, audiodescription, autre langue que la VO et le français ; audio ou sous-titres ; sonde ffprobe, mémorisée par chemin/taille/date/version de détection/VO). */
   vfq: boolean;
-  /** Nombre de pistes à retirer (même sens que `vfq`). */
+  /** Nombre de pistes à retirer, toutes raisons confondues (même sens que `vfq`). */
   vfqTracks: number;
   /** Échec de la sonde pour ce fichier (illisible par ffprobe) : `vfq` vaut alors false. Jamais renseigné si ffprobe est absent (voir `vfqUnavailable`). */
   vfqError: string | null;
@@ -68,7 +70,7 @@ export class AnalysisJob {
 
   constructor(
     private readonly registry: ProviderRegistry,
-    private readonly config: Pick<Config, 'mediaRoot' | 'maxScanDepth'>,
+    private readonly config: Pick<Config, 'mediaRoot' | 'maxScanDepth' | 'stripOtherLanguages'>,
     private readonly log: Logger,
     private readonly probes: ProbeCache,
   ) {}
@@ -181,22 +183,26 @@ export class AnalysisJob {
     } catch {
       // Fichier disparu ou illisible : la ligne est quand même analysée par son nom.
     }
-    // Lancée avant la recherche de métadonnées pour que les deux attentes se chevauchent ; ne rejette jamais. Un seul ffprobe à la fois (job séquentiel).
-    const probing = abs && mtimeMs !== null && size !== null ? this.probeVfq(file, abs, size, mtimeMs) : NO_VFQ;
+    let found: Pick<AnalysisItem, 'parsed' | 'provider' | 'matches' | 'episodes' | 'error'>;
+    let originalLanguage: string | null = null;
     try {
       const { error, parsed, provider, matches, episodes } = await matchFilename(this.registry, path.posix.basename(file), requested, this.log, cache);
-      return { path: file, mtimeMs, size, parsed, provider, matches: matches.slice(0, 5), episodes: episodes.slice(0, 1), error: error?.message ?? null, ...(await probing) };
+      if (this.config.stripOtherLanguages) originalLanguage = originalLanguageOf(matches);
+      found = { parsed, provider, matches: matches.slice(0, 5), episodes: episodes.slice(0, 1), error: error?.message ?? null };
     } catch (err) {
       this.log.warn({ err, file }, 'Analyse en erreur');
-      return { path: file, mtimeMs, size, parsed: null, provider: null, matches: [], episodes: [], error: err instanceof Error ? err.message : String(err), ...(await probing) };
+      found = { parsed: null, provider: null, matches: [], episodes: [], error: err instanceof Error ? err.message : String(err) };
     }
+    // Après la recherche : la VO du match décide quelles langues retirer. Un seul ffprobe à la fois (job séquentiel).
+    const probed = abs && mtimeMs !== null && size !== null ? await this.probeVfq(file, abs, size, mtimeMs, originalLanguage) : NO_VFQ;
+    return { path: file, mtimeMs, size, ...found, originalLanguage, ...probed };
   }
 
   /** Sonde les pistes (via le cache) ; une erreur de sonde n'échoue jamais l'analyse. ffprobe absent : signalé une fois, sonde coupée pour la suite du job. */
-  private async probeVfq(file: string, abs: string, size: number, mtimeMs: number): Promise<VfqFields> {
+  private async probeVfq(file: string, abs: string, size: number, mtimeMs: number, originalLanguage: string | null): Promise<VfqFields> {
     if (this.vfqUnavailable || !isVideo(file)) return NO_VFQ;
     try {
-      const vfqTracks = await this.probes.vfqTracks(file, abs, size, mtimeMs);
+      const vfqTracks = await this.probes.vfqTracks(file, abs, size, mtimeMs, originalLanguage);
       return { vfq: vfqTracks > 0, vfqTracks, vfqError: null };
     } catch (err) {
       if (err instanceof MediaToolError && err.status === 503) {

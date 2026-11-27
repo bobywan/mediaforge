@@ -23,6 +23,8 @@ const schema = z.object({
   SCAN_MIN_AGE_MINUTES: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(0).max(10080).default(10)),
   // Variable vide = valeur par défaut (false).
   RENAME_KEEP_FOLDER: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['true', 'false']).default('false')),
+  // Variable vide = valeur par défaut (true).
+  STRIP_OTHER_LANGUAGES: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['true', 'false']).default('true')),
   PUBLIC_DIR: optionalString,
   MOVIE_FORMAT: optionalString,
   EPISODE_FORMAT: optionalString,
@@ -52,6 +54,8 @@ export interface Config {
   scanMinAgeMinutes: number;
   /** true : le renommage garde le fichier dans son dossier (pas de déplacement vers Films/Series). */
   renameKeepFolder: boolean;
+  /** true : le retrait de pistes enlève aussi les audio et sous-titres qui ne sont ni en VO ni en français (VO connue seulement). */
+  stripOtherLanguages: boolean;
   publicDir: string | undefined;
   movieFormat: string;
   episodeFormat: string;
@@ -83,6 +87,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     scanDrain: e.SCAN_DRAIN === 'true',
     scanMinAgeMinutes: e.SCAN_MIN_AGE_MINUTES,
     renameKeepFolder: e.RENAME_KEEP_FOLDER === 'true',
+    stripOtherLanguages: e.STRIP_OTHER_LANGUAGES === 'true',
     publicDir: e.PUBLIC_DIR,
     movieFormat: e.MOVIE_FORMAT ?? DEFAULT_MOVIE_FORMAT,
     episodeFormat: e.EPISODE_FORMAT ?? DEFAULT_EPISODE_FORMAT,

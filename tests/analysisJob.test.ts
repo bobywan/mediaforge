@@ -33,7 +33,7 @@ function setup(gate?: Promise<void>) {
     },
     getEpisode: async (_sid, season, episode) => ({ season, episode, title: `Titre ${episode}` }),
   };
-  const job = new AnalysisJob(new ProviderRegistry([provider]), { mediaRoot: root, maxScanDepth: 5 }, { warn: () => {} }, new ProbeCache());
+  const job = new AnalysisJob(new ProviderRegistry([provider]), { mediaRoot: root, maxScanDepth: 5, stripOtherLanguages: true }, { warn: () => {} }, new ProbeCache());
   return { job, searched };
 }
 

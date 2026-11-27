@@ -28,6 +28,7 @@ interface TmdbResult {
   release_date?: string;
   name?: string;
   original_name?: string;
+  original_language?: string;
   first_air_date?: string;
   overview?: string;
   poster_path?: string | null;
@@ -105,6 +106,7 @@ export class TmdbProvider implements MetadataProvider {
     const original = isMovie ? r.original_title : r.original_name;
     const year = yearOf(isMovie ? r.release_date : r.first_air_date);
     if (original) match.originalTitle = original;
+    if (r.original_language) match.originalLanguage = r.original_language.toLowerCase();
     if (year) match.year = year;
     if (r.overview) match.overview = r.overview;
     if (r.poster_path) match.posterUrl = IMAGE_BASE + r.poster_path;

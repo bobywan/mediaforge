@@ -13,6 +13,8 @@ export interface MediaMatch {
   id: string;
   title: string;
   originalTitle?: string;
+  /** Langue originale (ISO 639-1, minuscules) ; absente si le fournisseur ne la donne pas. */
+  originalLanguage?: string;
   year?: number;
   /** `movie` pour un film, `series` pour une série ou un anime. */
   type: 'movie' | 'series';

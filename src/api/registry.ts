@@ -118,7 +118,7 @@ export function createRegistry(config: RegistryConfig = {}, cache?: ApiCache, lo
   ];
   return new ProviderRegistry(
     cache
-      ? providers.map((p) => new CachedProvider(p, cache, p.id === 'tmdb' ? config.tmdbLanguage : ''))
+      ? providers.map((p) => new CachedProvider(p, cache, p.id === 'tmdb' ? `${config.tmdbLanguage}+ol` : ''))
       : providers,
     log,
   );
