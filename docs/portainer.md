@@ -16,7 +16,7 @@ Portainer → Stacks → Add stack → **Repository**
 ## 3. Variables d'environnement de la stack
 | Variable | Valeur |
 |---|---|
-| `MEDIA_PATH` | chemin NAS de la bibliothèque, ex. `/volume1/media` |
+| `MEDIA_PATH` | dossier parent de la bibliothèque côté NAS, ex. `/volume1/Medias`, monté en un seul volume sur `/media` (l'appli voit tout son contenu). Ne pas monter Films, Series et Download séparément : le déplacement entre eux échouerait (« entre deux volumes ») |
 | `DATA_PATH` | chemin NAS du cache SQLite, ex. `/volume1/docker/mediaforge` (défaut `./data`) |
 | `PORT` | port exposé, ex. `3000` |
 | `TMDB_API_KEY` ou `TMDB_READ_TOKEN` | clé TMDb |
@@ -28,6 +28,7 @@ Portainer → Stacks → Add stack → **Repository**
 | `SCAN_MIN_AGE_MINUTES` | fichier modifié depuis moins de N minutes ignoré (téléchargement en cours), défaut `10`, `0` = désactivé |
 | `SCAN_BATCH` | fichiers vérifiés par lot (défaut `200`, unité de commit et de reprise) |
 | `SCAN_DRAIN` | `true` (défaut) : un scan enchaîne les lots jusqu'à épuisement ; `false` : un lot par scan |
+| `RENAME_KEEP_FOLDER` | `true` : le renommage garde le fichier dans son dossier (pas de déplacement Download → Films). Nécessaire avec Docker : chaque dossier est un volume distinct, un déplacement entre eux échoue (« entre deux volumes ») ; défaut `false` |
 | `PUID` / `PGID` | UID et GID du conteneur (défaut `1000` / `1000`). À régler sur le propriétaire de la bibliothèque et de `DATA_PATH` : `id <utilisateur>` en SSH sur le NAS. Sans droit d'écriture, le renommage et le retrait de pistes échouent |
 
 ## 4. Deploy the stack

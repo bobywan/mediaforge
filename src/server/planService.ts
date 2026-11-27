@@ -65,7 +65,7 @@ async function planOne(
     return { item: { source, status: 'no-match', match, message: "Série trouvée mais aucun numéro d'épisode dans le nom." }, transient };
   }
   try {
-    const destination = buildDestination(isEpisode ? config.episodeFormat : config.movieFormat, {
+    let destination = buildDestination(isEpisode ? config.episodeFormat : config.movieFormat, {
       kind: isEpisode ? 'episode' : 'movie',
       title: best.title,
       year: best.year ?? parsed.year,
@@ -75,6 +75,8 @@ async function planOne(
       episodeTitle: outcome.episodes.map((e) => e.title).filter(Boolean).join(' & ') || undefined,
       extension: path.posix.extname(source),
     });
+    // Garde le dossier d'origine : le fichier reste dans le même volume (pas de EXDEV) et reste traitable par le retrait de pistes.
+    if (config.renameKeepFolder) destination = path.posix.join(path.posix.dirname(source), path.posix.basename(destination));
     return { item: { source, status: best.score >= REVIEW_THRESHOLD ? 'ready' : 'review', destination, match }, transient };
   } catch (err) {
     return { item: { source, status: 'error', match, message: (err as Error).message }, transient };

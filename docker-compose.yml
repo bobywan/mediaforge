@@ -27,13 +27,14 @@ services:
       SCAN_BATCH: "${SCAN_BATCH:-200}"
       SCAN_DRAIN: "${SCAN_DRAIN:-true}"
       SCAN_MIN_AGE_MINUTES: "${SCAN_MIN_AGE_MINUTES:-10}"
+      RENAME_KEEP_FOLDER: "${RENAME_KEEP_FOLDER:-false}"
       MOVIE_FORMAT: "${MOVIE_FORMAT:-}"
       EPISODE_FORMAT: "${EPISODE_FORMAT:-}"
     volumes:
-      # Seuls ces dossiers sont visibles par l'appli. MEDIA_PATH = dossier parent côté NAS (ex. /volume1/media).
-      - "${MEDIA_PATH:-./media}/Films:/media/Films"
-      - "${MEDIA_PATH:-./media}/Series:/media/Series"
-      - "${MEDIA_PATH:-./media}/Download:/media/Download"
+      # Un seul montage : Download, Films et Series doivent être dans le même volume pour que le déplacement
+      # (renommage) fonctionne. Trois montages séparés donnent l'erreur « entre deux volumes » (EXDEV).
+      # MEDIA_PATH = dossier parent côté NAS (ex. /volume1/Medias) ; l'appli voit tout ce qu'il contient.
+      - "${MEDIA_PATH:-./media}:/media"
       # Cache des fournisseurs (SQLite) : persiste entre les redémarrages.
       - "${DATA_PATH:-./data}:/data"
     # Utilisateur du processus : il doit pouvoir écrire dans la bibliothèque et dans DATA_PATH (renommage, retrait de pistes).

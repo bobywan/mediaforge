@@ -21,6 +21,8 @@ const schema = z.object({
   SCAN_DRAIN: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['true', 'false']).default('true')),
   // Variable vide = valeur par défaut (10). Max 7 jours. 0 = désactivé.
   SCAN_MIN_AGE_MINUTES: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(0).max(10080).default(10)),
+  // Variable vide = valeur par défaut (false).
+  RENAME_KEEP_FOLDER: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['true', 'false']).default('false')),
   PUBLIC_DIR: optionalString,
   MOVIE_FORMAT: optionalString,
   EPISODE_FORMAT: optionalString,
@@ -48,6 +50,8 @@ export interface Config {
   scanDrain: boolean;
   /** Un fichier modifié depuis moins de ce délai (minutes) n'est ni vérifié ni renommé : il est peut-être encore en cours de téléchargement. 0 = désactivé. */
   scanMinAgeMinutes: number;
+  /** true : le renommage garde le fichier dans son dossier (pas de déplacement vers Films/Series). */
+  renameKeepFolder: boolean;
   publicDir: string | undefined;
   movieFormat: string;
   episodeFormat: string;
@@ -78,6 +82,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     scanBatch: e.SCAN_BATCH,
     scanDrain: e.SCAN_DRAIN === 'true',
     scanMinAgeMinutes: e.SCAN_MIN_AGE_MINUTES,
+    renameKeepFolder: e.RENAME_KEEP_FOLDER === 'true',
     publicDir: e.PUBLIC_DIR,
     movieFormat: e.MOVIE_FORMAT ?? DEFAULT_MOVIE_FORMAT,
     episodeFormat: e.EPISODE_FORMAT ?? DEFAULT_EPISODE_FORMAT,

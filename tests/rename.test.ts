@@ -89,6 +89,18 @@ describe('applyRenames', () => {
 });
 
 describe('API /api/rename', () => {
+  it('plan : RENAME_KEEP_FOLDER garde le dossier d’origine', async () => {
+    const keep = await buildApp({
+      config: loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root, SCAN_MIN_AGE_MINUTES: '0', RENAME_KEEP_FOLDER: 'true' }),
+      registry: new ProviderRegistry(['tmdb', 'tvmaze', 'anidb', 'omdb'].map((i) => fake(i as ProviderId))),
+    });
+    const res = await keep.inject({ method: 'POST', url: '/api/rename/plan', payload: { files: ['vrac/Heat.1995.1080p.BluRay.mkv', 'vrac/Breaking.Bad.S01E02.720p.mkv'] } });
+    await keep.close();
+    const { items } = res.json();
+    expect(items[0]).toMatchObject({ status: 'ready', destination: 'vrac/Heat (1995).mkv' });
+    expect(items[1].destination).toBe('vrac/Breaking Bad - 1x02 - Ep 2.mkv');
+  });
+
   it('plan : film, épisodes, conflits dans le lot', async () => {
     const res = await app.inject({
       method: 'POST',

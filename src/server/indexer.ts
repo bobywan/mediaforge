@@ -106,7 +106,7 @@ export class Indexer {
   }
 
   private fmtHash(): string {
-    return createHash('sha256').update(JSON.stringify([this.config.movieFormat, this.config.episodeFormat])).digest('hex').slice(0, 16);
+    return createHash('sha256').update(JSON.stringify([this.config.movieFormat, this.config.episodeFormat, ...(this.config.renameKeepFolder ? ['keep'] : [])])).digest('hex').slice(0, 16);
   }
 
   private async run(): Promise<void> {
