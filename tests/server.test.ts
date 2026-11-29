@@ -14,7 +14,7 @@ describe('API', () => {
   it('GET /api/health', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/health' });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ status: 'ok' });
+    expect(res.json()).toMatchObject({ status: 'ok', commit: null });
   });
 
   it('POST /api/parse', async () => {

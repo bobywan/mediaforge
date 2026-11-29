@@ -31,6 +31,7 @@ jobs:
           # amd64 + arm64 : on ne sait pas quelle architecture a le NAS.
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: GIT_SHA=${{ github.sha }}
           tags: |
             ghcr.io/bobywan/mediaforge:latest
             ghcr.io/bobywan/mediaforge:${{ github.sha }}

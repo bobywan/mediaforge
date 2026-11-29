@@ -481,7 +481,20 @@
     if (provFirst) {
       provFirst = false;
       for (const p of r.data) $('provider').append(el('option', { value: p.id, textContent: p.label + (p.configured ? '' : ' (non configuré)'), disabled: !p.configured }));
-      api('/api/health').then(h => say($('ver'), h.ok ? `MediaForge version ${h.data.version}` : ''));
+      api('/api/health').then(async h => {
+        if (!h.ok) return say($('ver'), '');
+        const { version, commit } = h.data;
+        const base = `MediaForge version ${version}${commit ? ` (${commit.slice(0, 7)})` : ''}`;
+        say($('ver'), base);
+        if (!commit) return;
+        try {
+          // Dernier commit de main sur GitHub (60 requêtes/heure sans jeton, un appel par chargement).
+          const r = await fetch('https://api.github.com/repos/bobywan/mediaforge/commits/main', { headers: { accept: 'application/vnd.github.sha' } });
+          if (!r.ok) throw new Error(String(r.status));
+          const latest = (await r.text()).trim();
+          say($('ver'), `${base} — ${latest === commit ? '✓ à jour' : `⚠ mise à jour disponible (${latest.slice(0, 7)}) : mettez à jour la stack`}`);
+        } catch { say($('ver'), `${base} — vérification de la dernière version impossible`); }
+      });
     }
     $('provList').replaceChildren(...r.data.map(provRow));
   }

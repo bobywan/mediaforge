@@ -14,6 +14,8 @@ ENV NODE_ENV=production \
     PORT=3000 \
     MEDIA_ROOT=/media \
     DATA_DIR=/data
+ARG GIT_SHA=
+ENV GIT_SHA=$GIT_SHA
 RUN apk add --no-cache ffmpeg
 WORKDIR /app
 COPY package.json package-lock.json ./
