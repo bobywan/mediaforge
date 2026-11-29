@@ -286,6 +286,7 @@
         <span id="selInfoA" class="muted"></span>
         <button class="btn" data-act="all">Tout cocher</button>
         <button class="btn" data-act="none">Tout décocher</button>
+        <label class="cb" title="Renomme chaque fichier dans son dossier actuel, sans le déplacer (utile quand une ancienne version occupe déjà la destination)."><input type="checkbox" id="keepFolder"> Renommer sans déplacer</label>
         <button class="btn" id="moreBtn" hidden>Charger la suite</button>
         <button class="btn" id="ignoreBtn" hidden>Ne plus proposer la sélection</button>
         <button class="btn" id="unignoreBtn" hidden>Proposer à nouveau la sélection</button>
@@ -839,18 +840,20 @@
     return { results, error: '' };
   }
 
-  async function preparePlan(paths, msg) {
+  async function preparePlan(paths, msg, keep) {
     const items = [];
     let error = '';
     for (let i = 0; i < paths.length; i += PLAN_BATCH) {
       say(msg, `Préparation du renommage (${i} / ${paths.length})…`);
-      const r = await api('/api/rename/plan', 'POST', { files: paths.slice(i, i + PLAN_BATCH), provider: $('provider').value });
+      const r = await api('/api/rename/plan', 'POST', { files: paths.slice(i, i + PLAN_BATCH), provider: $('provider').value, ...(keep !== undefined ? { keepFolder: keep } : {}) });
       if (!r.ok) { error = r.error; break; }
       items.push(...r.data.items);
     }
     say(msg, error ? `${error} (${items.length} / ${paths.length} préparé(s))` : '');
-    if (items.length) { renderPlan(items); go('apply'); }
+    if (items.length) { renderPlan(items); $('keepFolder').checked = !!keep; go('apply'); }
   }
+  // Recalcule les lignes affichées avec/sans déplacement ; la case est remise à zéro par un nouveau plan.
+  $('keepFolder').onchange = (e) => preparePlan(indexState ? [...planBody.querySelectorAll('input[data-src]')].map(b => b.dataset.src) : lastPlan.map(it => it.source), $('renameStatus'), e.target.checked);
   $('planBtn').onclick = () => preparePlan([...sels.check], $('prepMsg'));
   $('planSel').onclick = () => preparePlan(checkedPaths(), $('libStatus'));
 
