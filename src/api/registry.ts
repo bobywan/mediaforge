@@ -11,7 +11,7 @@ import { TvmazeProvider } from './tvmaze.js';
 /** Ordre de préférence du mode automatique, selon le type de média. */
 export const AUTO_ORDER: Record<MediaKind, ProviderId[]> = {
   movie: ['tmdb', 'omdb'],
-  episode: ['tvmaze', 'tmdb', 'omdb'],
+  episode: ['tmdb', 'tvmaze', 'omdb'], // TMDb d'abord : titres d'épisodes dans TMDB_LANGUAGE ; TVmaze est en anglais seulement
   anime: ['anidb', 'tmdb', 'tvmaze'],
   unknown: ['tmdb', 'tvmaze'],
 };

@@ -14,7 +14,7 @@ describe('ProviderRegistry', () => {
   it('ajoute TMDb dès qu\'une clé est fournie', () => {
     const registry = createRegistry({ tmdbApiKey: 'KEY' });
     expect(registry.forKind('movie').map((p) => p.id)).toEqual(['tmdb']);
-    expect(registry.forKind('episode').map((p) => p.id)).toEqual(['tvmaze', 'tmdb']);
+    expect(registry.forKind('episode').map((p) => p.id)).toEqual(['tmdb', 'tvmaze']);
   });
 
   it('expose les quatre fournisseurs', () => {
@@ -78,18 +78,18 @@ describe('ProviderRegistry : diagnostic des fournisseurs', () => {
   it('mode auto : un échec avalé est journalisé et mémorisé (dernière erreur, date, dernier succès)', async () => {
     const warn = vi.fn();
     const registry = new ProviderRegistry(
-      [fake('tvmaze', async () => { throw new Error('HTTP 503 sur api.tvmaze.com'); }), fake('tmdb', async () => hit)],
+      [fake('tmdb', async () => { throw new Error('HTTP 503 sur api.themoviedb.org'); }), fake('tvmaze', async () => hit)],
       { warn },
     );
-    expect(registry.healthOf('tvmaze')).toEqual({ lastError: null, lastErrorAt: null, lastOkAt: null });
+    expect(registry.healthOf('tmdb')).toEqual({ lastError: null, lastErrorAt: null, lastOkAt: null });
     const before = Date.now();
     const res = await registry.searchAutoDetailed({ title: 'X', kind: 'episode' });
-    expect(res.provider).toBe('tmdb'); // l'échec reste invisible dans le résultat…
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ provider: 'tvmaze', err: expect.any(Error) }), expect.any(String)); // …mais pas dans les logs
-    expect(registry.healthOf('tvmaze')).toMatchObject({ lastError: 'HTTP 503 sur api.tvmaze.com', lastOkAt: null });
-    expect(registry.healthOf('tvmaze').lastErrorAt).toBeGreaterThanOrEqual(before);
-    expect(registry.healthOf('tmdb')).toMatchObject({ lastError: null, lastErrorAt: null });
-    expect(registry.healthOf('tmdb').lastOkAt).toBeGreaterThanOrEqual(before);
+    expect(res.provider).toBe('tvmaze'); // l'échec reste invisible dans le résultat…
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ provider: 'tmdb', err: expect.any(Error) }), expect.any(String)); // …mais pas dans les logs
+    expect(registry.healthOf('tmdb')).toMatchObject({ lastError: 'HTTP 503 sur api.themoviedb.org', lastOkAt: null });
+    expect(registry.healthOf('tmdb').lastErrorAt).toBeGreaterThanOrEqual(before);
+    expect(registry.healthOf('tvmaze')).toMatchObject({ lastError: null, lastErrorAt: null });
+    expect(registry.healthOf('tvmaze').lastOkAt).toBeGreaterThanOrEqual(before);
   });
 
   it('un succès ultérieur n’efface pas la dernière erreur mais renseigne lastOkAt', async () => {
