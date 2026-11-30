@@ -147,6 +147,17 @@
     #planTbl tr.fold.open .chev { transform: rotate(90deg); }
     #planTbl tr.fold .cnt { font-weight: 400; margin-left: 8px; }
     #planTbl tr[hidden] { display: none; }
+    #planTbl tr.fold .poster { float: right; margin-left: 12px; }
+    /* Fenêtre d'association : cartes façon affiche (Plex / Seerr) */
+    #matchDlg { max-width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+    #matchDlg .srch { display: flex; gap: 8px; }
+    #matchDlg .srch input { flex: 1; min-height: 40px; padding: 0 12px; font: inherit; border: 1px solid var(--onyx); border-radius: 8px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; }
+    .mcard { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--onyx); border-radius: 12px; background: var(--white); font-size: 14px; }
+    .mcard.cur { box-shadow: 0 0 0 3px var(--onyx); }
+    .mcard img, .mcard .noimg { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; background: var(--bone); display: flex; align-items: center; justify-content: center; font-size: 32px; }
+    .mcard b { overflow-wrap: anywhere; }
+    .mcard .ov { max-height: 4.5em; overflow: hidden; }
     .list { background: var(--white); border: 1px solid var(--mist); border-radius: 16px; max-height: 360px; overflow: auto; }
     .list .row { display: flex; gap: 8px; align-items: center; min-height: 40px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--mist); font-size: 14px; }
     .list .row:last-child { border-bottom: 0; }
@@ -388,6 +399,15 @@
   <p id="trkMsg" role="status" aria-live="polite" class="muted"></p>
   <div id="trkPlan"></div>
   <div class="actions"><button class="btn" id="trkClose">Fermer</button><button class="btn danger" id="trkStrip" hidden></button></div>
+</dialog>
+
+<dialog id="matchDlg" aria-labelledby="matchT">
+  <h2 id="matchT">Association</h2>
+  <p class="muted" id="matchSub"></p>
+  <form class="srch" id="matchForm"><input id="matchQ" type="search" aria-label="Chercher un autre titre" placeholder="Chercher un autre titre…"><button class="btn" type="submit">Chercher</button></form>
+  <p id="matchMsg" role="status" aria-live="polite" class="muted"></p>
+  <div class="cards" id="matchCards"></div>
+  <div class="actions"><button class="btn" id="matchClose">Fermer</button></div>
 </dialog>
 
 <script>
@@ -999,7 +1019,7 @@
     $('unignoreBtn').hidden = state !== 'ignored';
     planBody.replaceChildren();
     say($('renameStatus'), '');
-    collapsed.clear(); foldDefault = items.length > 100; folderStack = []; // longue liste : dossiers repliés au départ
+    collapsed.clear(); foldRows.clear(); foldDefault = items.length > 100; folderStack = []; // longue liste : dossiers repliés au départ
     items = [...items].sort((a, b) => (a.source < b.source ? -1 : a.source > b.source ? 1 : 0)); // ordre des chemins : un dossier reste d'un seul bloc
     let i = 0;
     const slice = () => {
@@ -1018,6 +1038,7 @@
 
   function planRow(it, clash) {
     const tr = el('tr');
+    tr._it = it;
     const others = (clash.get(it.destination?.toLowerCase()) ?? []).filter(p => p !== it.source);
     const dup = it.status === 'duplicate' || others.length > 0; // deux fichiers pour la même destination : ni cochable ni renommable
     const renamable = it.destination && (it.status === 'ready' || it.status === 'review') && !dup;
@@ -1060,6 +1081,9 @@
     td(tr, 'pad0').append(el('label', { className: 'cb' }, cb));
     const c = td(tr, 'mono', el('span', { className: 'chev', textContent: '▸' }), path.slice(path.lastIndexOf('/') + 1) + '/', el('span', { className: 'cnt muted' }));
     c.colSpan = 3; c.style.paddingLeft = (16 + 22 * depth) + 'px';
+    const pb = el('button', { className: 'btn mini poster', textContent: "🖼 Voir l'association", hidden: true, onclick: () => openMatch(path) });
+    pb.setAttribute('aria-label', "Voir et changer l'association du dossier " + path);
+    c.append(pb); foldRows.set(path, pb);
     tr.setAttribute('role', 'row'); tr.setAttribute('aria-expanded', 'true');
     if (foldDefault) collapsed.add(path);
     return tr;
@@ -1073,7 +1097,71 @@
     folderStack.length = k;
     for (; k < segs.length; k++) { const p = segs.slice(0, k + 1).join('/'); folderStack.push(p); planBody.append(foldRow(p, k)); }
     planBody.append(tr);
+    if (it.match) { const pb = foldRows.get(tr.dataset.dir); if (pb) pb.hidden = false; } // dossier avec au moins un fichier apparié
   }
+
+  // ---- Association d'un dossier : affiches des candidats, choix manuel, nouveau plan des fichiers du dossier ----
+  const foldRows = new Map(); // chemin de dossier -> bouton « Voir l'association »
+  const mDlg = $('matchDlg');
+  let mFiles = [], mCur = null;
+
+  function matchCard(m) {
+    const cur = mCur && mCur.provider === m.provider && mCur.id === m.id;
+    const card = el('div', { className: 'mcard' + (cur ? ' cur' : '') });
+    card.append(
+      m.posterUrl ? el('img', { src: m.posterUrl, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }) : el('div', { className: 'noimg', textContent: '🎞' }),
+      el('b', { textContent: m.title + (m.year ? ` (${m.year})` : '') }),
+      el('span', { className: 'muted', textContent: `${m.type === 'movie' ? 'Film' : 'Série'} · ${m.provider}${m.score !== undefined ? ' · ' + Math.round(m.score * 100) + ' %' : ''}` }),
+    );
+    if (m.overview) card.append(el('span', { className: 'ov muted', textContent: m.overview }));
+    card.append(cur
+      ? el('span', { className: 'badge', textContent: '✓ Association actuelle' })
+      : el('button', { className: 'btn mini', textContent: 'Choisir', onclick: () => chooseMatch(m) }));
+    return card;
+  }
+
+  async function searchCandidates(filename) {
+    say($('matchMsg'), 'Recherche…'); $('matchCards').replaceChildren();
+    const r = await api('/api/match', 'POST', { filename, provider: $('provider').value });
+    if (!r.ok) { say($('matchMsg'), r.error); return; }
+    const ms = r.data.matches.slice(0, 8);
+    say($('matchMsg'), ms.length ? '' : 'Aucun résultat. Essaie un autre titre.');
+    $('matchCards').replaceChildren(...ms.map(matchCard));
+  }
+
+  function openMatch(path) {
+    const rows = [...fileRows()].filter(tr => tr.dataset.dir === path && tr._it);
+    mFiles = rows.map(tr => tr._it.source);
+    const sample = rows.find(tr => tr._it.match)?._it;
+    if (!sample) return;
+    mCur = sample.match;
+    say($('matchT'), `Association de « ${path.slice(path.lastIndexOf('/') + 1)} »`);
+    say($('matchSub'), `${plural(mFiles.length, 'fichier', 'fichiers')} dans ce dossier. Actuellement : ${mCur.title}${mCur.year ? ` (${mCur.year})` : ''}, ${Math.round(mCur.score * 100)} %. Choisis la bonne affiche pour renommer tous ces fichiers avec elle.`);
+    $('matchQ').value = '';
+    mDlg.showModal();
+    searchCandidates(sample.source.slice(sample.source.lastIndexOf('/') + 1));
+  }
+
+  async function chooseMatch(m) {
+    const choice = { provider: m.provider, id: m.id, title: m.title, type: m.type, ...(m.year ? { year: m.year } : {}) };
+    say($('matchMsg'), 'Nouveau plan…');
+    const items = [];
+    for (let i = 0; i < mFiles.length; i += PLAN_BATCH) {
+      const r = await api('/api/rename/plan', 'POST', { files: mFiles.slice(i, i + PLAN_BATCH), provider: $('provider').value, choice });
+      if (!r.ok) { say($('matchMsg'), r.error); return; }
+      items.push(...r.data.items);
+    }
+    const bySrc = new Map(items.map(it => [it.source, it]));
+    for (const tr of [...fileRows()]) {
+      const it = tr._it && bySrc.get(tr._it.source);
+      if (it) tr.replaceWith(planRow(it, new Map()));
+    }
+    mDlg.close(); syncPlan();
+    say($('renameStatus'), `Association changée : ${m.title}${m.year ? ` (${m.year})` : ''}. Vérifie les nouveaux noms avant de renommer.`);
+  }
+
+  $('matchForm').onsubmit = e => { e.preventDefault(); const q = $('matchQ').value.trim(); if (q) searchCandidates(q); };
+  $('matchClose').onclick = () => mDlg.close();
 
   // Une passe : compteurs et case (cochée / à moitié) de chaque dossier, dossiers vidés retirés, lignes repliées masquées.
   function syncTree() {

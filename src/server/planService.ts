@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { ProviderId } from '../api/provider.js';
+import type { MediaMatch, ProviderId } from '../api/provider.js';
 import type { ProviderRegistry } from '../api/registry.js';
 import type { Config } from '../config/env.js';
 import { LibraryPathError } from '../core/library.js';
@@ -47,8 +47,9 @@ async function planOne(
   requested: string,
   log: Logger,
   cache: SearchCache,
+  forced?: MediaMatch,
 ): Promise<{ item: PlanItem; transient: boolean }> {
-  const outcome = await matchFilename(registry, path.posix.basename(source), requested, log, cache);
+  const outcome = await matchFilename(registry, path.posix.basename(source), requested, log, cache, forced);
   const transient = outcome.transient === true || outcome.error?.status === 502;
   if (outcome.error) return { item: { source, status: 'error', message: outcome.error.message }, transient };
   const best = outcome.matches[0];
@@ -132,9 +133,10 @@ export async function planFiles(
   files: string[],
   requested: string,
   log: Logger,
+  forced?: MediaMatch,
 ): Promise<{ items: PlanItem[]; transient: Set<PlanItem> }> {
   const cache: SearchCache = new Map();
-  const planned = await mapLimit(files, CONCURRENCY, (source) => planOne(registry, config, source, requested, log, cache));
+  const planned = await mapLimit(files, CONCURRENCY, (source) => planOne(registry, config, source, requested, log, cache, forced));
   const items = planned.map((p) => p.item);
   await detectConflicts(config, items);
   return { items, transient: new Set(planned.filter((p) => p.transient).map((p) => p.item)) };

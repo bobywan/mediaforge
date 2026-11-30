@@ -132,6 +132,23 @@ describe('API /api/rename', () => {
     expect(res.json().items[0].destination).toMatch(/^Concerts\/x\/[^/]+\.mkv$/);
   });
 
+  it('plan : une association choisie à la main remplace la recherche automatique', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/rename/plan',
+      payload: {
+        files: ['vrac/Breaking.Bad.S01E02.720p.mkv'],
+        choice: { provider: 'tmdb', id: 'x9', title: 'Autre Série', year: 1965, type: 'series' },
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().items[0]).toMatchObject({
+      status: 'ready',
+      destination: 'vrac/Autre Série - 1x02 - Ep 2.mkv',
+      match: { id: 'x9', title: 'Autre Série', year: 1965, score: 1 },
+    });
+  });
+
   it('plan : détecte une destination déjà prise dans le lot', async () => {
     const res = await app.inject({
       method: 'POST',

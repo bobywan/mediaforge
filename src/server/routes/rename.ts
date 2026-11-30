@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import type { ProviderId } from '../../api/provider.js';
+import type { MediaMatch, ProviderId } from '../../api/provider.js';
 import type { ProviderRegistry } from '../../api/registry.js';
 import type { Config } from '../../config/env.js';
 import { applyRenames, type RenameOp } from '../../core/rename.js';
@@ -10,7 +10,7 @@ import { planFiles } from '../planService.js';
 const PROVIDER_IDS: ProviderId[] = ['tmdb', 'tvmaze', 'anidb', 'omdb'];
 
 export function registerRenameRoutes(app: FastifyInstance, registry: ProviderRegistry, config: Config, index?: LibraryIndex): void {
-  app.post<{ Body: { files: string[]; provider?: string } }>(
+  app.post<{ Body: { files: string[]; provider?: string; choice?: MediaMatch } }>(
     '/api/rename/plan',
     {
       schema: {
@@ -20,12 +20,24 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
           properties: {
             files: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'string', minLength: 1, maxLength: 2048 } },
             provider: { type: 'string', enum: ['auto', ...PROVIDER_IDS] },
+            // Association choisie à la main (un résultat de /api/match) : remplace la recherche automatique.
+            choice: {
+              type: 'object',
+              required: ['provider', 'id', 'title', 'type'],
+              properties: {
+                provider: { type: 'string', enum: PROVIDER_IDS },
+                id: { type: 'string', minLength: 1, maxLength: 64 },
+                title: { type: 'string', minLength: 1, maxLength: 512 },
+                year: { type: 'integer' },
+                type: { type: 'string', enum: ['movie', 'series'] },
+              },
+            },
           },
         },
       },
     },
     async (request) => {
-      const { items } = await planFiles(registry, config, request.body.files, request.body.provider ?? 'auto', request.log);
+      const { items } = await planFiles(registry, config, request.body.files, request.body.provider ?? 'auto', request.log, request.body.choice);
       return { items };
     },
   );

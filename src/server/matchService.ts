@@ -59,9 +59,12 @@ export async function matchFilename(
   requested = 'auto',
   log: Logger = { warn: () => {} },
   cache?: SearchCache,
+  forced?: MediaMatch,
 ): Promise<MatchOutcome> {
   const parsed = parseFilename(filename);
   if (!parsed.title) return { parsed, provider: null, matches: [], episodes: [] };
+  // Association choisie à la main : pas de recherche, confiance maximale.
+  if (forced) return withEpisodes(registry, parsed, forced.provider, [{ ...forced, score: 1 }], log, false);
 
   const query: SearchQuery = {
     title: parsed.title,
@@ -78,11 +81,22 @@ export async function matchFilename(
   const result = await pending;
   if ('error' in result) return { parsed, provider: null, matches: [], episodes: [], error: result.error };
 
-  const matches = rankMatches(query, result.raw);
+  return withEpisodes(registry, parsed, result.provider, rankMatches(query, result.raw), log, result.failed === true);
+}
+
+/** Détails des épisodes du meilleur résultat (si c'est une série). */
+async function withEpisodes(
+  registry: ProviderRegistry,
+  parsed: ParsedMedia,
+  providerId: ProviderId | null,
+  matches: ScoredMatch[],
+  log: Logger,
+  failed: boolean,
+): Promise<MatchOutcome> {
   const best = matches[0];
   const episodes: EpisodeDetails[] = [];
-  let transient = result.failed === true;
-  const provider = result.provider ? registry.get(result.provider) : undefined;
+  let transient = failed;
+  const provider = providerId ? registry.get(providerId) : undefined;
   if (best && best.type === 'series' && parsed.season !== undefined && provider?.getEpisode) {
     for (const ep of parsed.episodes) {
       try {
@@ -94,7 +108,7 @@ export async function matchFilename(
       }
     }
   }
-  return { parsed, provider: result.provider, matches, episodes, ...(transient ? { transient: true as const } : {}) };
+  return { parsed, provider: providerId, matches, episodes, ...(transient ? { transient: true as const } : {}) };
 }
 
 /** VO (ISO 639-1) du meilleur match qui en porte une ; `null` si inconnue (la détection par langue est alors coupée : jamais de retrait sur une VO incertaine). */
