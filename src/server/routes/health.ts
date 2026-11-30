@@ -1,6 +1,8 @@
+import { createRequire } from 'node:module';
 import type { FastifyInstance } from 'fastify';
 
-const VERSION = '0.1.0';
+/** Version de package.json : source unique, aussi utilisée pour le tag Git et l'image Docker. */
+const VERSION = (createRequire(import.meta.url)('../../../package.json') as { version: string }).version;
 
 /** SHA du commit de l'image, injecté au build Docker (GIT_SHA) ; null en développement. */
 const commit = process.env.GIT_SHA || null;
