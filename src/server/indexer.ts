@@ -17,7 +17,7 @@ export interface IndexerLog extends Logger {
 }
 
 /** Verdict d'index pour un élément de plan. Un fichier n'est « ok » (liste blanche) que si le nom est déjà le bon ET la correspondance sûre. */
-function toResult(item: PlanItem): IndexResult {
+export function toResult(item: PlanItem): IndexResult {
   const base = { destination: item.destination, match: item.match, message: item.message, originalLanguage: item.originalLanguage };
   switch (item.status) {
     case 'unchanged':

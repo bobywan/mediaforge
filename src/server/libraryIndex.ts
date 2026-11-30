@@ -167,6 +167,18 @@ export class LibraryIndex {
     this.markDuplicates();
   }
 
+  /** Association choisie à la main : remplace le verdict des fichiers déjà indexés (hors ignorés), même s'ils ne sont plus `pending`. */
+  setChoice(results: Map<string, IndexResult>): void {
+    const upd = this.db.prepare(
+      "UPDATE files SET state = ?, destination = ?, match_json = ?, message = ?, checked_at = ?, original_language = ? WHERE path = ? AND state != 'ignored'",
+    );
+    const at = this.now();
+    this.tx(() => {
+      for (const [p, r] of results) upd.run(r.state, r.destination ?? null, r.match ? JSON.stringify(r.match) : null, r.message ?? null, at, r.originalLanguage ?? null, p);
+    });
+    this.markDuplicates();
+  }
+
   /** Fichiers qui revendiquent une destination (ok, to_rename, conflict, duplicate), groupés par `claimKey`, triés par chemin. */
   private claims(): Map<string, Claim[]> {
     const groups = new Map<string, Claim[]>();

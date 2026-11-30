@@ -4,6 +4,7 @@ import type { MediaMatch, ProviderId } from '../../api/provider.js';
 import type { ProviderRegistry } from '../../api/registry.js';
 import type { Config } from '../../config/env.js';
 import { applyRenames, type RenameOp } from '../../core/rename.js';
+import { toResult } from '../indexer.js';
 import type { LibraryIndex } from '../libraryIndex.js';
 import { planFiles } from '../planService.js';
 
@@ -37,7 +38,15 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
       },
     },
     async (request) => {
-      const { items } = await planFiles(registry, config, request.body.files, request.body.provider ?? 'auto', request.log, request.body.choice);
+      const { items, transient } = await planFiles(registry, config, request.body.files, request.body.provider ?? 'auto', request.log, request.body.choice);
+      if (request.body.choice && index) {
+        try {
+          // L'association choisie survit au rechargement de la liste et aux scans suivants (tant que le fichier ne change pas).
+          index.setChoice(new Map(items.filter((i) => !transient.has(i)).map((i) => [i.source, toResult(i)])));
+        } catch (err) {
+          request.log.warn({ err }, "Index de la bibliothèque non mis à jour après choix d'association");
+        }
+      }
       return { items };
     },
   );

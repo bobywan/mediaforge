@@ -94,3 +94,18 @@ describe('LibraryIndex.markDuplicates : cas limites', () => {
     expect(t.states()['b/B.mkv']).toBe('pending'); // son groupe s'est dissous
   });
 });
+
+describe('LibraryIndex.setChoice', () => {
+  it('remplace le verdict d’un fichier déjà vérifié, mais pas celui d’un fichier ignoré', () => {
+    const t = setup();
+    t.add('a/A.mkv', 'to_rename', 'a/Ancien - 1x01.mkv');
+    t.add('b/B.mkv', 'ignored', null);
+    const match = { provider: 'tmdb' as const, id: 'x9', title: 'Autre', score: 1 };
+    t.index.setChoice(new Map([
+      ['a/A.mkv', { state: 'to_rename' as const, destination: 'a/Autre - 1x01.mkv', match }],
+      ['b/B.mkv', { state: 'to_rename' as const, destination: 'b/Autre - 1x02.mkv', match }],
+    ]));
+    expect(t.index.list('to_rename', undefined, 10).items.map((i) => [i.source, i.destination, i.match?.title])).toEqual([['a/A.mkv', 'a/Autre - 1x01.mkv', 'Autre']]);
+    expect(t.states()['b/B.mkv']).toBe('ignored');
+  });
+});

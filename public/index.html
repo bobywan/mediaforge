@@ -971,7 +971,7 @@
   const planBody = $('planBody'), applyBtn = $('applyBtn'), undoBtn = $('undoBtn'), moreBtn = $('moreBtn');
   const STATUS = { ready: ['✓', 'Prêt'], review: ['!', 'À vérifier'], unchanged: ['=', 'Déjà bien nommé'], conflict: ['✕', 'Conflit'], 'no-match': ['?', 'Sans correspondance'], error: ['✕', 'Erreur'], ignored: ['–', 'Ignoré'], duplicate: ['✕', 'Même destination'] };
   const IDX_LABELS = { to_rename: 'À renommer', no_match: 'Sans correspondance', conflict: 'Conflits', duplicate: 'Doublons', ignored: 'Ignorés' };
-  const PLAN_BATCH = 200, APPLY_BATCH = 1000, IDX_PAGE = 200; // 1000 = maximum de l'API : un seul appel remplace les échecs mémorisés
+  const PLAN_BATCH = 200, APPLY_BATCH = 1000, IDX_PAGE = 1000; // 1000 = maximum de l'API : un seul appel remplace les échecs mémorisés
   let lastApplied = [], lastPlan = [], indexState = null, idxLoad = 0, idxNext = null;
 
   async function applyBatched(operations) {
@@ -1284,7 +1284,14 @@
   async function loadIndex(state) {
     const token = ++idxLoad; // un clic plus récent remplace ce chargement
     say($('renameStatus'), `Chargement : ${IDX_LABELS[state]}…`);
-    const { items, next, error } = await idxPage(state, null);
+    // Toutes les pages d'un coup ; en cas d'erreur, ce qui est chargé s'affiche et « Charger la suite » reprend là où ça s'est arrêté.
+    let { items, next, error } = await idxPage(state, null);
+    while (next && !error) {
+      if (token !== idxLoad) return;
+      say($('renameStatus'), `Chargement : ${IDX_LABELS[state]} (${items.length})…`);
+      const page = await idxPage(state, next);
+      items = items.concat(page.items); next = page.next; error = page.error;
+    }
     if (token !== idxLoad) return;
     renderPlan(items, state);
     idxNext = next; moreBtn.hidden = !next;
