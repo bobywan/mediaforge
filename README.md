@@ -6,7 +6,7 @@ Application **personnelle et non commerciale** de renommage et d'organisation de
 
 - Analyse des noms de fichiers : titre, année, saison/épisode (`S01E02`, `1x02`), tags de qualité et de release.
 - Recherche de métadonnées via **TMDb** et **TVmaze** (clients réels), avec **OMDb** (compteur quotidien `OMDB_DAILY_LIMIT`, pause à minuit UTC une fois atteint) et **AniDB** (recherche par titre via le dump officiel `anime-titles`, téléchargé au plus une fois par 24 h dans `DATA_DIR` ; activé par `ANIDB_CLIENT`).
-- API + interface web : glisser-déposer des fichiers, mode automatique ou choix du fournisseur de métadonnées.
+- API + interface web en trois onglets (Scanner, Nettoyer, Renommer) sur un index persistant ; mode automatique ou choix du fournisseur de métadonnées.
 - Déploiement sur NAS via Docker / Portainer, ou exécutable local (Node SEA).
 
 ## Stack
@@ -80,12 +80,11 @@ Voir `docs/portainer.md` pour le déploiement pas à pas sur Portainer.
 
 ## Renommage
 
-L'interface propose un aperçu avant toute modification : sélectionne les fichiers à la main dans la bibliothèque, vérifie les destinations, coche ceux à renommer, puis « Appliquer ». Un bouton permet d'annuler le dernier renommage.
+L'interface propose un aperçu avant toute modification : choisis une liste issue du dernier scan, vérifie les destinations, coche ceux à renommer, puis « Appliquer ». Un bouton permet d'annuler le dernier renommage.
 
-- Un fichier existant n'est jamais écrasé ; les destinations restent dans `MEDIA_ROOT`.
+- Un fichier existant n'est jamais écrasé ; les destinations restent dans `MEDIA_ROOT`. Le renommage ne déplace plus le fichier : il garde son dossier et seul son nom change (le plan applique le dernier segment du gabarit au dossier d'origine).
 - Gabarits configurables : `MOVIE_FORMAT` et `EPISODE_FORMAT` (jetons `{title}` `{year}` `{season:2}` `{episode:2}` `{episodeTitle}`).
-  Par défaut : `Films/{title} ({year})` et `Series/{title}/{title} - {season}x{episode:2} - {episodeTitle}`, soit `Films/Abominable (2019).mkv` et `Series/Arcane/Arcane - 1x01 - Titre.mkv`.
-  `MEDIA_ROOT` doit donc être le dossier parent qui contient `Films` et `Series`.
+  Par défaut : `Films/{title} ({year})` et `Series/{title}/{title} - {season}x{episode:2} - {episodeTitle}`. Seul le dernier segment compte pour le plan : `Films/Abominable (2019).mkv` devient `Abominable (2019).mkv` dans son dossier actuel, et un épisode `Arcane - 1x01 - Titre.mkv`. (`POST /api/rename/apply` accepte toujours une destination dans un autre dossier de `MEDIA_ROOT`.)
 - Le scan de la bibliothèque est paginé (`GET /api/library/scan?path=&cursor=&limit=`, 1000 fichiers par page par défaut, 5000 max) : il n'y a plus de limite globale. `MAX_SCAN_DEPTH` (défaut 20, de 1 à 64) borne la profondeur des sous-dossiers parcourus.
 - L'application n'a pas d'authentification : à garder sur le réseau local ou derrière un VPN.
 
@@ -107,9 +106,20 @@ L'interface propose un aperçu avant toute modification : sélectionne les fichi
 ## Structure
 
 ```
-src/core/     parsing des noms de fichiers
-src/api/      clients de métadonnées (TMDb, TVmaze, AniDB, OMDb)
-src/server/   serveur Fastify
-src/utils/    utilitaires (HTTP, limiteur de débit, logs)
+src/core/     parsing des noms, gabarits, parcours du disque, pistes ffprobe/ffmpeg
+src/api/      clients de métadonnées (TMDb, TVmaze, AniDB, OMDb), cache, quota
+src/server/   serveur Fastify, index SQLite, scan, plan de renommage, retrait en lot
+src/utils/    utilitaires (HTTP, limiteur de débit)
+public/       interface web (un seul fichier)
 tests/        tests Vitest
 ```
+
+## Documentation
+
+| Fichier | Contenu |
+| --- | --- |
+| `docs/ARCHITECTURE.md` | carte complète du code, flux d'un scan, schéma SQLite, routes, CI, pièges connus |
+| `docs/API.md` | sections Scanner, Nettoyer, Renommer-Déplacer |
+| `docs/TESTING.md` | pyramide de tests, corpus, smoke, CI |
+| `docs/DESIGN.md` | style de l'interface |
+| `docs/portainer.md` | déploiement sur Portainer |
