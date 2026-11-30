@@ -127,7 +127,7 @@ export class Indexer {
   }
 
   private fmtHash(): string {
-    return createHash('sha256').update(JSON.stringify([this.config.movieFormat, this.config.episodeFormat, ...(this.config.renameKeepFolder ? ['keep'] : [])])).digest('hex').slice(0, 16);
+    return createHash('sha256').update(JSON.stringify([this.config.movieFormat, this.config.episodeFormat, 'keep'])).digest('hex').slice(0, 16);
   }
 
   /** Vérifie les fichiers `pending` auprès des fournisseurs, par lots. */

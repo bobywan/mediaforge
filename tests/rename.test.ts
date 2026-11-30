@@ -107,19 +107,7 @@ describe('applyRenames : échec fs générique', () => {
 });
 
 describe('API /api/rename', () => {
-  it('plan : RENAME_KEEP_FOLDER garde le dossier d’origine', async () => {
-    const keep = await buildApp({
-      config: loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root, SCAN_MIN_AGE_MINUTES: '0', RENAME_KEEP_FOLDER: 'true' }),
-      registry: new ProviderRegistry(['tmdb', 'tvmaze', 'anidb', 'omdb'].map((i) => fake(i as ProviderId))),
-    });
-    const res = await keep.inject({ method: 'POST', url: '/api/rename/plan', payload: { files: ['vrac/Heat.1995.1080p.BluRay.mkv', 'vrac/Breaking.Bad.S01E02.720p.mkv'] } });
-    await keep.close();
-    const { items } = res.json();
-    expect(items[0]).toMatchObject({ status: 'ready', destination: 'vrac/Heat (1995).mkv' });
-    expect(items[1].destination).toBe('vrac/Breaking Bad - 1x02 - Ep 2.mkv');
-  });
-
-  it('plan : film, épisodes, conflits dans le lot', async () => {
+  it('plan : film, épisodes, le fichier garde son dossier d’origine', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/rename/plan',
@@ -129,12 +117,19 @@ describe('API /api/rename', () => {
     });
     expect(res.statusCode).toBe(200);
     const { items } = res.json();
-    expect(items[0]).toMatchObject({ status: 'ready', destination: 'Films/Heat (1995).mkv' });
+    expect(items[0]).toMatchObject({ status: 'ready', destination: 'vrac/Heat (1995).mkv' });
     expect(items[1]).toMatchObject({
       status: 'ready',
-      destination: 'Series/Breaking Bad/Breaking Bad - 1x02 - Ep 2.mkv',
+      destination: 'vrac/Breaking Bad - 1x02 - Ep 2.mkv',
     });
     expect(items[2].destination).toContain('1x03 - Ep 3');
+  });
+
+  it('plan : un fichier dans un sous-dossier profond garde tout son chemin', async () => {
+    await mkdir(path.join(root, 'Concerts/x'), { recursive: true });
+    await writeFile(path.join(root, 'Concerts/x/Live.2020.mkv'), 'live');
+    const res = await app.inject({ method: 'POST', url: '/api/rename/plan', payload: { files: ['Concerts/x/Live.2020.mkv'] } });
+    expect(res.json().items[0].destination).toMatch(/^Concerts\/x\/[^/]+\.mkv$/);
   });
 
   it('plan : détecte une destination déjà prise dans le lot', async () => {

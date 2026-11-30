@@ -20,7 +20,7 @@ beforeAll(async () => {
 afterAll(() => rm(tmp, { recursive: true, force: true }));
 
 const FILES = [
-  'Films/Heat (1995).mkv', // déjà bien nommé
+  'vrac/Heat (1995).mkv', // déjà bien nommé
   'vrac/Heat.1995.1080p.mkv', // même destination : doublon
   'vrac/Aladdin.1992.mkv',
   'vrac/Aladdin.1992.mp4', // extension différente : doublon des deux côtés
@@ -86,9 +86,9 @@ describe('pipeline : scan -> vérification par lots -> index -> doublons -> rela
       'vrac/Heat.1995.1080p.mkv',
     ]);
     expect(index.list('to_rename', undefined, 10).items.map((i) => i.destination)).toEqual([
-      'Films/Alien (1979).mkv',
-      'Films/Le Grand Bleu (1988) - cd1.mkv',
-      'Films/Le Grand Bleu (1988) - cd2.mkv',
+      'vrac/Alien (1979).mkv',
+      'vrac/Le Grand Bleu (1988) - cd1.mkv',
+      'vrac/Le Grand Bleu (1988) - cd2.mkv',
     ]);
 
     // 2. relance sans changement : rien n'est revérifié
@@ -98,8 +98,8 @@ describe('pipeline : scan -> vérification par lots -> index -> doublons -> rela
 
     // 3. fichier ajouté, fichier bien nommé supprimé, fichier déplacé vers sa bonne destination, un doublon supprimé
     await writeFile(path.join(root, 'vrac/Brazil.1985.mkv'), 'x');
-    await rm(path.join(root, 'Films/Heat (1995).mkv'));
-    await rename(path.join(root, 'vrac/Alien.1979.mkv'), path.join(root, 'Films/Alien (1979).mkv'));
+    await rm(path.join(root, 'vrac/Heat (1995).mkv'));
+    await rename(path.join(root, 'vrac/Alien.1979.mkv'), path.join(root, 'vrac/Alien (1979).mkv'));
     await rm(path.join(root, 'vrac/Aladdin.1992.mp4'));
     await run();
     expect(states()).toEqual({ ok: 2, to_rename: 5, no_match: 1 });
