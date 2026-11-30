@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import type { ProviderRegistry } from '../api/registry.js';
 import type { Config } from '../config/env.js';
-import { resolveInRoot, scanVideos } from '../core/library.js';
+import { listDirectory, resolveInRoot, scanVideos } from '../core/library.js';
 import { MediaToolError } from '../core/media/probe.js';
 import type { IndexResult, LibraryIndex } from './libraryIndex.js';
 import type { Logger } from './matchService.js';
@@ -89,6 +89,16 @@ export class Indexer {
       this.current = undefined;
     });
     return true;
+  }
+
+  /** Dossiers scannés : le choix fait dans l'interface, sinon SCAN_FOLDERS ; vide = tout. */
+  scanFolders(): string[] {
+    return this.index.getScanFolders() ?? this.config.scanFolders ?? [];
+  }
+
+  /** Dossiers de premier niveau de MEDIA_ROOT, proposés au choix. */
+  async availableFolders(): Promise<string[]> {
+    return (await listDirectory(this.config.mediaRoot)).entries.filter((e) => e.type === 'dir').map((e) => e.name);
   }
 
   /** Résolu quand aucun run n'est en cours. */
@@ -190,18 +200,31 @@ export class Indexer {
     try {
       // ponytail: les chemins vus sont gardés en mémoire (~100 octets/fichier) ; passer à une table temporaire au-delà du million de fichiers.
       const seen = new Set<string>();
-      let cursor: string | undefined;
-      do {
-        if (this.stopped) return;
-        const page = await scanVideos(config.mediaRoot, '', { cursor, maxDepth: config.maxScanDepth });
-        this.index.touch(page.files, fmt);
-        for (const f of page.files) seen.add(f.path);
-        this.progress.found = seen.size;
-        this.progress.updatedAt = Date.now();
-        cursor = page.next ?? undefined;
-      } while (cursor);
-      // Parcours complet. Racine vide = dossier probablement démonté : on ne vide pas l'index.
-      if (seen.size > 0) this.index.purge(seen);
+      let skipped = 0;
+      const onError = (rel: string, err: unknown): void => {
+        skipped++;
+        this.log.warn({ err, dir: rel }, 'Dossier illisible, ignoré');
+      };
+      // Les dossiers choisis (SCAN_FOLDERS) ou toute la racine ; un dossier en échec est loggé et le scan passe au suivant.
+      for (const folder of this.scanFolders().length ? this.scanFolders() : ['']) {
+        let cursor: string | undefined;
+        try {
+          do {
+            if (this.stopped) return;
+            const page = await scanVideos(config.mediaRoot, folder, { cursor, maxDepth: config.maxScanDepth, onError });
+            this.index.touch(page.files, fmt);
+            for (const f of page.files) seen.add(f.path);
+            this.progress.found = seen.size;
+            this.progress.updatedAt = Date.now();
+            cursor = page.next ?? undefined;
+          } while (cursor);
+        } catch (err) {
+          onError(folder, err);
+        }
+      }
+      if (skipped > 0) this.lastError = `${skipped} dossier(s) ignoré(s) car illisible(s) : voir les logs.`;
+      // Parcours complet et sans erreur. Racine vide = dossier probablement démonté ; dossier ignoré = ses fichiers ne sont pas « disparus » : on ne vide pas l'index.
+      if (seen.size > 0 && skipped === 0) this.index.purge(seen);
 
       // Seuil fixé pour tout le run : un fichier qui mûrit en cours de route attend le run suivant (la garde anti-boucle reste cohérente).
       const maxMtime = config.scanMinAgeMinutes > 0 ? now - config.scanMinAgeMinutes * 60_000 : Number.MAX_SAFE_INTEGER;

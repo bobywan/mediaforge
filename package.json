@@ -1,6 +1,6 @@
 {
   "name": "mediaforge",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Application personnelle de renommage et d'organisation de fichiers multimédias (films, séries, mangas).",
   "private": true,
   "type": "module",

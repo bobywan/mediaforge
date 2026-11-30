@@ -79,9 +79,20 @@ export class LibraryIndex {
     const columns = db.prepare('PRAGMA table_info(files)').all().map((c) => c.name);
     for (const [name, type] of EXTRA_COLUMNS) if (!columns.includes(name)) db.exec(`ALTER TABLE files ADD COLUMN ${name} ${type}`);
     db.exec('CREATE INDEX IF NOT EXISTS files_clean ON files (path) WHERE tracks_to_remove > 0');
+    db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
     // Dernières erreurs d'un lot (retrait ou renommage), conservées au redémarrage jusqu'à ce qu'un lot du même type les remplace ou qu'on les écarte.
     db.exec(`CREATE TABLE IF NOT EXISTS batch_errors (
       kind TEXT NOT NULL, path TEXT NOT NULL, message TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, path))`);
+  }
+
+  /** Dossiers choisis dans l'interface ; `null` = jamais choisi (la variable SCAN_FOLDERS s'applique). Liste vide = tout. */
+  getScanFolders(): string[] | null {
+    const row = this.db.prepare("SELECT value FROM settings WHERE key = 'scan_folders'").get() as { value: string } | undefined;
+    return row ? (JSON.parse(row.value) as string[]) : null;
+  }
+
+  setScanFolders(folders: string[]): void {
+    this.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('scan_folders', ?)").run(JSON.stringify(folders));
   }
 
   /** Tout ou rien : un seul commit pour un lot (sans transaction, chaque écriture serait un fsync). */

@@ -33,6 +33,24 @@ export function registerLibraryIndexRoutes(app: FastifyInstance, index: LibraryI
     }));
   });
 
+  app.get('/api/index/folders', async () => ({
+    available: await indexer.availableFolders(),
+    selected: indexer.scanFolders(),
+  }));
+
+  // Liste vide = tout scanner. Les noms doivent exister à la racine (pas de chemin, pas de `..`).
+  app.put<{ Body: { folders: string[] } }>(
+    '/api/index/folders',
+    { schema: { body: { type: 'object', required: ['folders'], properties: { folders: { type: 'array', maxItems: 500, items: { type: 'string', minLength: 1, maxLength: 255 } } } } } },
+    async (request, reply) => {
+      const available = await indexer.availableFolders();
+      const unknown = request.body.folders.filter((f) => !available.includes(f));
+      if (unknown.length > 0) return reply.code(400).send({ error: `Dossier(s) introuvable(s) à la racine : ${unknown.join(', ')}.` });
+      index.setScanFolders(request.body.folders);
+      return { selected: request.body.folders };
+    },
+  );
+
   app.get('/api/index/status', async () => ({
     running: indexer.running,
     counts: index.counts(),

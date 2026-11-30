@@ -13,6 +13,8 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   MEDIA_ROOT: z.string().default('./media'),
   DATA_DIR: z.string().default('./data'),
+  // Dossiers de premier niveau à scanner, séparés par des virgules ; vide = tout MEDIA_ROOT.
+  SCAN_FOLDERS: z.string().default(''),
   MAX_SCAN_DEPTH: z.coerce.number().int().min(1).max(64).default(20),
   // Max 7 jours : au-delà de 2^31 ms, setInterval se déclencherait en boucle.
   SCAN_INTERVAL_MINUTES: z.coerce.number().int().min(0).max(10080).default(0),
@@ -44,6 +46,8 @@ export interface Config {
   logLevel: z.infer<typeof schema>['LOG_LEVEL'];
   mediaRoot: string;
   dataDir: string;
+  /** Noms des dossiers de premier niveau à scanner ; vide = tout. */
+  scanFolders: string[];
   maxScanDepth: number;
   /** 0 = scan automatique désactivé. */
   scanIntervalMinutes: number;
@@ -81,6 +85,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: e.LOG_LEVEL,
     mediaRoot: e.MEDIA_ROOT,
     dataDir: e.DATA_DIR,
+    scanFolders: e.SCAN_FOLDERS.split(',').map((f) => f.trim()).filter(Boolean),
     maxScanDepth: e.MAX_SCAN_DEPTH,
     scanIntervalMinutes: e.SCAN_INTERVAL_MINUTES,
     scanBatch: e.SCAN_BATCH,

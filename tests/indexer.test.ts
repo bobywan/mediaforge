@@ -370,6 +370,17 @@ describe('Indexer', () => {
     expect(Object.keys(t.states())).toEqual(['a/Heat.1995.mkv']);
   });
 
+  it('dossiers choisis : seuls ceux-là sont scannés (le choix de l’interface l’emporte sur SCAN_FOLDERS) ; dossier absent : loggé, les autres passent', async () => {
+    const t = await setup(['a/Heat.1995.mkv', 'b/Alien.1979.mkv', 'c/Ronin.1998.mkv'], { SCAN_FOLDERS: 'a' });
+    await t.run();
+    expect(Object.keys(t.states())).toEqual(['a/Heat.1995.mkv']);
+    expect(await t.indexer.availableFolders()).toEqual(['a', 'b', 'c']);
+    t.index.setScanFolders(['b', 'ghost', 'c']);
+    await t.run();
+    expect(Object.keys(t.states()).sort()).toEqual(['a/Heat.1995.mkv', 'b/Alien.1979.mkv', 'c/Ronin.1998.mkv']); // ghost ignoré : pas de purge
+    expect(t.indexer.lastError).toMatch(/1 dossier/);
+  });
+
   it('expose la phase et les compteurs de progression', async () => {
     const t = await setup(['a/Heat.1995.mkv', 'a/Alien.1979.mkv']);
     expect(t.indexer.progress).toMatchObject({ phase: null, found: 0, toVerify: 0, startedAt: null });

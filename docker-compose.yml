@@ -24,6 +24,7 @@ services:
       ANIDB_CLIENT_VERSION: "${ANIDB_CLIENT_VERSION:-1}"
       # Scan automatique toutes les heures par défaut (le code, lui, n'en lance aucun : 0). 0 = désactivé.
       SCAN_INTERVAL_MINUTES: "${SCAN_INTERVAL_MINUTES:-60}"
+      SCAN_FOLDERS: "${SCAN_FOLDERS:-}"
       SCAN_BATCH: "${SCAN_BATCH:-200}"
       SCAN_DRAIN: "${SCAN_DRAIN:-true}"
       SCAN_MIN_AGE_MINUTES: "${SCAN_MIN_AGE_MINUTES:-10}"
