@@ -47,7 +47,6 @@ async function planOne(
   requested: string,
   log: Logger,
   cache: SearchCache,
-  keepFolder: boolean,
 ): Promise<{ item: PlanItem; transient: boolean }> {
   const outcome = await matchFilename(registry, path.posix.basename(source), requested, log, cache);
   const transient = outcome.transient === true || outcome.error?.status === 502;
@@ -84,8 +83,8 @@ async function planOne(
       episodeTitle: outcome.episodes.map((e) => e.title).filter(Boolean).join(' & ') || undefined,
       extension: path.posix.extname(source),
     });
-    // Garde le dossier d'origine : le fichier reste dans le même volume (pas de EXDEV) et reste traitable par le retrait de pistes.
-    if (keepFolder) destination = path.posix.join(path.posix.dirname(source), path.posix.basename(destination));
+    // Le fichier reste dans son dossier : seul son nom change (pas de déplacement, donc pas de EXDEV entre volumes).
+    destination = path.posix.join(path.posix.dirname(source), path.posix.basename(destination));
     return { item: { source, status: best.score >= REVIEW_THRESHOLD ? 'ready' : 'review', destination, match, ...voField }, transient };
   } catch (err) {
     return { item: { source, status: 'error', match, ...voField, message: (err as Error).message }, transient };
@@ -133,10 +132,9 @@ export async function planFiles(
   files: string[],
   requested: string,
   log: Logger,
-  keepFolder: boolean = config.renameKeepFolder,
 ): Promise<{ items: PlanItem[]; transient: Set<PlanItem> }> {
   const cache: SearchCache = new Map();
-  const planned = await mapLimit(files, CONCURRENCY, (source) => planOne(registry, config, source, requested, log, cache, keepFolder));
+  const planned = await mapLimit(files, CONCURRENCY, (source) => planOne(registry, config, source, requested, log, cache));
   const items = planned.map((p) => p.item);
   await detectConflicts(config, items);
   return { items, transient: new Set(planned.filter((p) => p.transient).map((p) => p.item)) };

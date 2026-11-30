@@ -10,7 +10,7 @@ import { planFiles } from '../planService.js';
 const PROVIDER_IDS: ProviderId[] = ['tmdb', 'tvmaze', 'anidb', 'omdb'];
 
 export function registerRenameRoutes(app: FastifyInstance, registry: ProviderRegistry, config: Config, index?: LibraryIndex): void {
-  app.post<{ Body: { files: string[]; provider?: string; keepFolder?: boolean } }>(
+  app.post<{ Body: { files: string[]; provider?: string } }>(
     '/api/rename/plan',
     {
       schema: {
@@ -20,13 +20,12 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
           properties: {
             files: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'string', minLength: 1, maxLength: 2048 } },
             provider: { type: 'string', enum: ['auto', ...PROVIDER_IDS] },
-            keepFolder: { type: 'boolean' },
           },
         },
       },
     },
     async (request) => {
-      const { items } = await planFiles(registry, config, request.body.files, request.body.provider ?? 'auto', request.log, request.body.keepFolder);
+      const { items } = await planFiles(registry, config, request.body.files, request.body.provider ?? 'auto', request.log);
       return { items };
     },
   );

@@ -125,10 +125,10 @@ describe('scan : sonde des pistes à retirer dans l’index', () => {
     t.probes.counts = { 'Films/A (2001).mkv': 2 };
     await t.run();
     t.probes.calls = [];
-    const other = new Indexer(t.index, registry(), cfg(t.root, { MOVIE_FORMAT: 'Cinema/{title} ({year})' }), log, t.probes);
+    const other = new Indexer(t.index, registry(), cfg(t.root, { MOVIE_FORMAT: 'Cinema/{title}' }), log, t.probes);
     other.start();
     await other.idle();
-    expect(t.index.counts().ok).toBe(0); // bien re-vérifié (Films/A est maintenant à renommer)
+    expect(t.index.counts().ok).toBe(0); // bien re-vérifié (A (2001).mkv devient A.mkv)
     expect(t.probes.calls).toEqual([]);
     expect(t.index.cleanCounts().files).toBe(1);
   });

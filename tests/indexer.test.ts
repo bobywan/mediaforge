@@ -103,42 +103,42 @@ describe('Indexer', () => {
   it('fichier mal nommé : to_rename avec destination, jamais renommé', async () => {
     const t = await setup(['vrac/Heat.1995.1080p.mkv']);
     await t.run();
-    expect(t.row('vrac/Heat.1995.1080p.mkv')).toMatchObject({ state: 'to_rename', destination: 'Films/Heat (1995).mkv' });
+    expect(t.row('vrac/Heat.1995.1080p.mkv')).toMatchObject({ state: 'to_rename', destination: 'vrac/Heat (1995).mkv' });
     expect((await stat(path.join(t.root, 'vrac/Heat.1995.1080p.mkv'))).isFile()).toBe(true);
   });
 
   it('destination déjà occupée par un fichier bien nommé : duplicate (l’autre reste ok)', async () => {
-    const t = await setup(['Films/Heat (1995).mkv', 'vrac/Heat.1995.1080p.mkv']);
+    const t = await setup(['vrac/Heat (1995).mkv', 'vrac/Heat.1995.1080p.mkv']);
     await t.run();
-    expect(t.states()).toEqual({ 'Films/Heat (1995).mkv': 'ok', 'vrac/Heat.1995.1080p.mkv': 'duplicate' });
+    expect(t.states()).toEqual({ 'vrac/Heat (1995).mkv': 'ok', 'vrac/Heat.1995.1080p.mkv': 'duplicate' });
     expect(t.index.list('duplicate', undefined, 10).items).toEqual([
       expect.objectContaining({
         source: 'vrac/Heat.1995.1080p.mkv',
         status: 'duplicate',
-        destination: 'Films/Heat (1995).mkv',
-        message: 'Même destination que Films/Heat (1995).mkv',
-        duplicateOf: ['Films/Heat (1995).mkv'],
+        destination: 'vrac/Heat (1995).mkv',
+        message: 'Même destination que vrac/Heat (1995).mkv',
+        duplicateOf: ['vrac/Heat (1995).mkv'],
       }),
     ]);
   });
 
   it('doublon entre lots et run différents : deux à renommer vers la même destination deviennent tous deux duplicate', async () => {
-    const t = await setup(['a/Heat.1995.mkv', 'b/Heat.1995.720p.mkv'], { SCAN_BATCH: '1', SCAN_DRAIN: 'false' });
+    const t = await setup(['v/Heat.1995.mkv', 'v/Heat.1995.720p.mkv'], { SCAN_BATCH: '1', SCAN_DRAIN: 'false' });
     await t.run();
-    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'to_rename', 'b/Heat.1995.720p.mkv': 'pending' });
+    expect(t.states()).toEqual({ 'v/Heat.1995.720p.mkv': 'to_rename', 'v/Heat.1995.mkv': 'pending' });
     await t.run();
-    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'duplicate', 'b/Heat.1995.720p.mkv': 'duplicate' });
+    expect(t.states()).toEqual({ 'v/Heat.1995.720p.mkv': 'duplicate', 'v/Heat.1995.mkv': 'duplicate' });
     const items = t.index.list('duplicate', undefined, 10).items;
     expect(items.map((i) => [i.source, i.duplicateOf])).toEqual([
-      ['a/Heat.1995.mkv', ['b/Heat.1995.720p.mkv']],
-      ['b/Heat.1995.720p.mkv', ['a/Heat.1995.mkv']],
+      ['v/Heat.1995.720p.mkv', ['v/Heat.1995.mkv']],
+      ['v/Heat.1995.mkv', ['v/Heat.1995.720p.mkv']],
     ]);
   });
 
   it('extension différente (.mkv / .mp4) : même film, donc duplicate', async () => {
-    const t = await setup(['Films/Aladdin (1992).mkv', 'vrac/Aladdin.1992.mp4']);
+    const t = await setup(['vrac/Aladdin (1992).mkv', 'vrac/Aladdin.1992.mp4']);
     await t.run();
-    expect(t.states()).toEqual({ 'Films/Aladdin (1992).mkv': 'ok', 'vrac/Aladdin.1992.mp4': 'duplicate' });
+    expect(t.states()).toEqual({ 'vrac/Aladdin (1992).mkv': 'ok', 'vrac/Aladdin.1992.mp4': 'duplicate' });
   });
 
   it('CD1 / CD2 : destinations distinctes (- cd1 / - cd2), jamais duplicate', async () => {
@@ -149,23 +149,23 @@ describe('Indexer', () => {
   });
 
   it('ignorer un doublon dissout le groupe : l’autre est re-vérifié et redevient to_rename', async () => {
-    const t = await setup(['a/Heat.1995.mkv', 'b/Heat.1995.720p.mkv']);
+    const t = await setup(['v/Heat.1995.mkv', 'v/Heat.1995.720p.mkv']);
     await t.run();
-    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'duplicate', 'b/Heat.1995.720p.mkv': 'duplicate' });
-    expect(t.index.setIgnored(['b/Heat.1995.720p.mkv'], true)).toBe(1);
-    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'pending', 'b/Heat.1995.720p.mkv': 'ignored' });
+    expect(t.states()).toEqual({ 'v/Heat.1995.mkv': 'duplicate', 'v/Heat.1995.720p.mkv': 'duplicate' });
+    expect(t.index.setIgnored(['v/Heat.1995.720p.mkv'], true)).toBe(1);
+    expect(t.states()).toEqual({ 'v/Heat.1995.mkv': 'pending', 'v/Heat.1995.720p.mkv': 'ignored' });
     await t.run();
-    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'to_rename', 'b/Heat.1995.720p.mkv': 'ignored' });
+    expect(t.states()).toEqual({ 'v/Heat.1995.mkv': 'to_rename', 'v/Heat.1995.720p.mkv': 'ignored' });
     // dé-ignorer : le groupe se reforme au run suivant
-    t.index.setIgnored(['b/Heat.1995.720p.mkv'], false);
+    t.index.setIgnored(['v/Heat.1995.720p.mkv'], false);
     await t.run();
-    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'duplicate', 'b/Heat.1995.720p.mkv': 'duplicate' });
+    expect(t.states()).toEqual({ 'v/Heat.1995.mkv': 'duplicate', 'v/Heat.1995.720p.mkv': 'duplicate' });
   });
 
   it('fichier supprimé du disque : son doublon est libéré au run suivant', async () => {
-    const t = await setup(['Films/Heat (1995).mkv', 'vrac/Heat.1995.mkv']);
+    const t = await setup(['vrac/Heat (1995).mkv', 'vrac/Heat.1995.mkv']);
     await t.run();
-    await rm(path.join(t.root, 'Films/Heat (1995).mkv'));
+    await rm(path.join(t.root, 'vrac/Heat (1995).mkv'));
     await t.run(); // purge puis re-vérification dans le même run
     expect(t.states()).toEqual({ 'vrac/Heat.1995.mkv': 'to_rename' });
   });
@@ -192,10 +192,10 @@ describe('Indexer', () => {
     const t = await setup(['Films/Heat (1995).mkv']);
     await t.run();
     const before = t.probe.calls;
-    const other = new Indexer(t.index, t.registry, t.config({ MOVIE_FORMAT: 'Cinema/{title} ({year})' }), log);
+    const other = new Indexer(t.index, t.registry, t.config({ MOVIE_FORMAT: 'Cinema/{title}' }), log);
     await t.run(other);
     expect(t.probe.calls).toBe(before + 1);
-    expect(t.row('Films/Heat (1995).mkv')).toMatchObject({ state: 'to_rename', destination: 'Cinema/Heat (1995).mkv' });
+    expect(t.row('Films/Heat (1995).mkv')).toMatchObject({ state: 'to_rename', destination: 'Films/Heat.mkv' });
   });
 
   it('ignoré : tient (même après changement de format) jusqu’à modification du fichier', async () => {
@@ -510,7 +510,7 @@ describe('API /api/index', () => {
   }
 
   it('scan 202 { started }, status, items', async () => {
-    const t = await appWith(['Films/Heat (1995).mkv', 'vrac/Alien.1979.mkv', 'vrac/Heat.1995.mkv']);
+    const t = await appWith(['vrac/Heat (1995).mkv', 'vrac/Alien.1979.mkv', 'vrac/Heat.1995.mkv']);
     expect((await t.status()).counts).toEqual({ pending: 0, ok: 0, to_rename: 0, no_match: 0, conflict: 0, duplicate: 0, ignored: 0 });
     expect(await t.status()).toMatchObject({ phase: null, found: 0, toVerify: 0, startedAt: null, updatedAt: null });
     const res = await t.scan();
@@ -528,7 +528,7 @@ describe('API /api/index', () => {
         {
           source: 'vrac/Alien.1979.mkv',
           status: 'ready',
-          destination: 'Films/Alien (1979).mkv',
+          destination: 'vrac/Alien (1979).mkv',
           match: expect.objectContaining({ provider: 'tmdb', title: 'Alien', score: 1 }),
         },
       ],
@@ -539,9 +539,9 @@ describe('API /api/index', () => {
       expect.objectContaining({
         source: 'vrac/Heat.1995.mkv',
         status: 'duplicate',
-        destination: 'Films/Heat (1995).mkv',
-        message: 'Même destination que Films/Heat (1995).mkv',
-        duplicateOf: ['Films/Heat (1995).mkv'],
+        destination: 'vrac/Heat (1995).mkv',
+        message: 'Même destination que vrac/Heat (1995).mkv',
+        duplicateOf: ['vrac/Heat (1995).mkv'],
       }),
     ]);
     // un doublon ignoré sort du groupe

@@ -170,35 +170,35 @@ describe('Indexer : SCAN_MIN_AGE_MINUTES cas limites', () => {
 
 describe('Doublons et fichiers trop récents', () => {
   it('un fichier récent qui viserait une destination déjà prise reste pending, le ok n’est pas rétrogradé ; doublon une fois mûr', async () => {
-    const t = await setup({ 'Films/Heat (1995).mkv': 60, 'vrac/Heat.1995.mkv': 0 });
+    const t = await setup({ 'vrac/Heat (1995).mkv': 60, 'vrac/Heat.1995.mkv': 0 });
     await t.run();
-    expect(t.states()).toEqual({ 'Films/Heat (1995).mkv': 'ok', 'vrac/Heat.1995.mkv': 'pending' });
+    expect(t.states()).toEqual({ 'vrac/Heat (1995).mkv': 'ok', 'vrac/Heat.1995.mkv': 'pending' });
     expect(t.index.list('duplicate', undefined, 10).items).toEqual([]);
     const d = ago(60);
     await utimes(path.join(t.root, 'vrac/Heat.1995.mkv'), d, d);
     await t.run();
-    expect(t.states()).toEqual({ 'Films/Heat (1995).mkv': 'ok', 'vrac/Heat.1995.mkv': 'duplicate' });
-    expect(t.index.list('duplicate', undefined, 10).items[0]).toMatchObject({ duplicateOf: ['Films/Heat (1995).mkv'] });
+    expect(t.states()).toEqual({ 'vrac/Heat (1995).mkv': 'ok', 'vrac/Heat.1995.mkv': 'duplicate' });
+    expect(t.index.list('duplicate', undefined, 10).items[0]).toMatchObject({ duplicateOf: ['vrac/Heat (1995).mkv'] });
   });
 
   it('deux doublons anciens + un récent : le groupe des anciens est intact, le récent attend et n’apparaît dans aucun groupe', async () => {
-    const t = await setup({ 'a/Heat.1995.mkv': 60, 'b/Heat.1995.mkv': 60, 'c/Heat.1995.mkv': 0 });
+    const t = await setup({ 'v/Heat.1995.mkv': 60, 'v/Heat.1995.720p.mkv': 60, 'v/Heat.1995.1080p.mkv': 0 });
     await t.run();
-    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'duplicate', 'b/Heat.1995.mkv': 'duplicate', 'c/Heat.1995.mkv': 'pending' });
-    expect(t.index.list('duplicate', undefined, 10).items.map((i) => i.duplicateOf)).toEqual([['b/Heat.1995.mkv'], ['a/Heat.1995.mkv']]);
+    expect(t.states()).toEqual({ 'v/Heat.1995.1080p.mkv': 'pending', 'v/Heat.1995.720p.mkv': 'duplicate', 'v/Heat.1995.mkv': 'duplicate' });
+    expect(t.index.list('duplicate', undefined, 10).items.map((i) => i.duplicateOf)).toEqual([['v/Heat.1995.mkv'], ['v/Heat.1995.720p.mkv']]);
     const d = ago(60);
-    await utimes(path.join(t.root, 'c/Heat.1995.mkv'), d, d);
+    await utimes(path.join(t.root, 'v/Heat.1995.1080p.mkv'), d, d);
     await t.run();
     expect(Object.values(t.states())).toEqual(['duplicate', 'duplicate', 'duplicate']);
   });
 
   it('un des deux doublons est modifié (redevient récent) : l’autre est libéré et re-vérifié, sans disparaître', async () => {
-    const t = await setup({ 'a/Heat.1995.mkv': 60, 'b/Heat.1995.mkv': 60 });
+    const t = await setup({ 'v/Heat.1995.mkv': 60, 'v/Heat.1995.720p.mkv': 60 });
     await t.run();
     expect(Object.values(t.states())).toEqual(['duplicate', 'duplicate']);
-    await writeFile(path.join(t.root, 'b/Heat.1995.mkv'), 'le téléchargement reprend');
+    await writeFile(path.join(t.root, 'v/Heat.1995.720p.mkv'), 'le téléchargement reprend');
     await t.run();
-    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'to_rename', 'b/Heat.1995.mkv': 'pending' });
+    expect(t.states()).toEqual({ 'v/Heat.1995.720p.mkv': 'pending', 'v/Heat.1995.mkv': 'to_rename' });
     expect(t.indexer.tooRecent).toBe(1);
   });
 });
