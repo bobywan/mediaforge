@@ -139,6 +139,14 @@
     #planTbl tr.dup td { border-top: 2px solid var(--onyx); border-bottom: 2px solid var(--onyx); background: var(--white); }
     #planTbl tr.dup td:first-child { box-shadow: inset 6px 0 0 var(--onyx); }
     #planTbl .clash { font-weight: 600; margin-top: 4px; }
+    /* Arbre façon Finder : lignes de dossier repliables, fichiers indentés ; toute la ligne est cliquable. */
+    #planTbl tbody tr { cursor: pointer; }
+    #planTbl tr.dup { cursor: default; }
+    #planTbl tr.fold td { background: var(--bone); font-weight: 600; }
+    #planTbl tr.fold .chev { display: inline-block; width: 18px; transition: transform .1s; }
+    #planTbl tr.fold.open .chev { transform: rotate(90deg); }
+    #planTbl tr.fold .cnt { font-weight: 400; margin-left: 8px; }
+    #planTbl tr[hidden] { display: none; }
     .list { background: var(--white); border: 1px solid var(--mist); border-radius: 16px; max-height: 360px; overflow: auto; }
     .list .row { display: flex; gap: 8px; align-items: center; min-height: 40px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--mist); font-size: 14px; }
     .list .row:last-child { border-bottom: 0; }
@@ -991,9 +999,11 @@
     $('unignoreBtn').hidden = state !== 'ignored';
     planBody.replaceChildren();
     say($('renameStatus'), '');
+    collapsed.clear(); foldDefault = items.length > 100; folderStack = []; // longue liste : dossiers repliés au départ
+    items = [...items].sort((a, b) => (a.source < b.source ? -1 : a.source > b.source ? 1 : 0)); // ordre des chemins : un dossier reste d'un seul bloc
     let i = 0;
     const slice = () => {
-      for (const end = Math.min(i + 500, items.length); i < end; i++) planBody.append(planRow(items[i], clash));
+      for (const end = Math.min(i + 500, items.length); i < end; i++) addRow(items[i], clash);
       if (i < items.length) requestAnimationFrame(slice); else syncPlan();
     };
     slice();
@@ -1018,8 +1028,12 @@
       if (renamable) { cb.dataset.from = it.source; cb.dataset.to = it.destination; }
       c0.append(el('label', { className: 'cb' }, cb));
     }
-    td(tr, 'mono', it.source);
-    td(tr, 'mono', it.destination ?? '');
+    const slash = it.source.lastIndexOf('/'), dir = it.source.slice(0, Math.max(slash, 0));
+    tr.dataset.dir = dir;
+    const name = td(tr, 'mono', it.source.slice(slash + 1));
+    name.title = it.source;
+    name.style.paddingLeft = (16 + 22 * (dir ? dir.split('/').length : 0)) + 'px';
+    td(tr, 'mono', it.destination && it.destination.slice(0, Math.max(it.destination.lastIndexOf('/'), 0)) === dir ? it.destination.slice(slash + 1) : it.destination ?? '');
     const [icon, word] = dup ? STATUS.duplicate : STATUS[it.status] ?? ['', it.status];
     const conf = it.match ? ` · ${it.match.title}${it.match.year ? ` (${it.match.year})` : ''} ${Math.round(it.match.score * 100)} %` : '';
     const st = td(tr, 'st', el('span', { className: 'badge' + (!dup && (it.status === 'ready' || it.status === 'unchanged') ? '' : ' warn'), textContent: `${icon} ${word}` }), conf);
@@ -1033,9 +1047,83 @@
     return tr;
   }
 
+  // ---- Arbre : une ligne de dossier (data-fold = chemin) avant le premier fichier de chaque dossier, à chaque niveau.
+  const collapsed = new Set();
+  let foldDefault = false, folderStack = [];
+  const fileRows = () => planBody.querySelectorAll('tr:not(.fold)');
+
+  function foldRow(path, depth) {
+    const tr = el('tr', { className: 'fold open' });
+    tr.dataset.fold = path;
+    const cb = el('input', { type: 'checkbox' });
+    cb.dataset.folder = path; cb.setAttribute('aria-label', 'Cocher tout le dossier ' + path);
+    td(tr, 'pad0').append(el('label', { className: 'cb' }, cb));
+    const c = td(tr, 'mono', el('span', { className: 'chev', textContent: '▸' }), path.slice(path.lastIndexOf('/') + 1) + '/', el('span', { className: 'cnt muted' }));
+    c.colSpan = 3; c.style.paddingLeft = (16 + 22 * depth) + 'px';
+    tr.setAttribute('role', 'row'); tr.setAttribute('aria-expanded', 'true');
+    if (foldDefault) collapsed.add(path);
+    return tr;
+  }
+
+  // Ajoute un fichier, précédé des lignes de dossier qui manquent (les fichiers arrivent triés par chemin).
+  function addRow(it, clash) {
+    const tr = planRow(it, clash), segs = tr.dataset.dir ? tr.dataset.dir.split('/') : [];
+    let k = 0;
+    while (k < folderStack.length && k < segs.length && folderStack[k] === segs.slice(0, k + 1).join('/')) k++;
+    folderStack.length = k;
+    for (; k < segs.length; k++) { const p = segs.slice(0, k + 1).join('/'); folderStack.push(p); planBody.append(foldRow(p, k)); }
+    planBody.append(tr);
+  }
+
+  // Une passe : compteurs et case (cochée / à moitié) de chaque dossier, dossiers vidés retirés, lignes repliées masquées.
+  function syncTree() {
+    const info = [], cur = [];
+    for (const tr of planBody.children) {
+      if (tr.classList.contains('fold')) {
+        const f = { tr, total: 0, on: 0, rows: 0 };
+        cur.length = tr.dataset.fold.split('/').length - 1; cur.push(f); info.push(f);
+        continue;
+      }
+      const cb = tr.querySelector('input[data-src]');
+      for (const f of cur) { f.rows++; if (cb) { f.total++; if (cb.checked) f.on++; } }
+    }
+    for (const f of info) {
+      if (!f.rows) { f.tr.remove(); continue; } // tous ses fichiers ont disparu (ignorés)
+      const cb = f.tr.querySelector('input');
+      cb.disabled = !f.total; cb.checked = f.total > 0 && f.on === f.total; cb.indeterminate = f.on > 0 && f.on < f.total;
+      f.tr.querySelector('.cnt').textContent = f.total ? `${f.on} / ${f.total}` : '';
+    }
+    // Replié = le dossier lui-même (pour ses fichiers) ou l'un de ses parents.
+    const under = (path, self) => { const s = path.split('/'); for (let i = 1; i <= s.length - (self ? 0 : 1); i++) if (collapsed.has(s.slice(0, i).join('/'))) return true; return false; };
+    for (const tr of planBody.children) {
+      if (tr.classList.contains('fold')) {
+        const open = !collapsed.has(tr.dataset.fold);
+        tr.classList.toggle('open', open); tr.setAttribute('aria-expanded', open);
+        tr.hidden = under(tr.dataset.fold, false);
+      } else tr.hidden = !!tr.dataset.dir && under(tr.dataset.dir, true);
+    }
+  }
+
+  // Clic sur une ligne : dossier = plier / déplier ; fichier = cocher. Les boutons, liens et cases gardent leur propre rôle.
+  planBody.addEventListener('click', e => {
+    const tr = e.target.closest('tr');
+    if (!tr || e.target.closest('button, a, input, label')) return;
+    if (tr.classList.contains('fold')) { const p = tr.dataset.fold; collapsed.has(p) ? collapsed.delete(p) : collapsed.add(p); syncTree(); return; }
+    const cb = tr.querySelector('input[data-src]:not(:disabled)');
+    if (cb) { cb.checked = !cb.checked; syncPlan(); }
+  });
+  // Case d'un dossier : coche ou décoche tous les fichiers dessous (sous-dossiers compris, repliés ou non).
+  planBody.addEventListener('change', e => {
+    const p = e.target.dataset.folder;
+    if (p === undefined) return;
+    for (const tr of fileRows()) { const d = tr.dataset.dir; if (d === p || d.startsWith(p + '/')) { const c = tr.querySelector('input[data-src]:not(:disabled)'); if (c) c.checked = e.target.checked; } }
+    syncPlan();
+  });
+
   // Compteurs, libellés et écran vide.
   function syncPlan() {
-    const n = planBody.children.length, ticked = planBody.querySelectorAll('input:checked').length, ren = planBody.querySelectorAll('input:checked[data-to]').length;
+    syncTree();
+    const n = fileRows().length, ticked = planBody.querySelectorAll('input[data-src]:checked').length, ren = planBody.querySelectorAll('input:checked[data-to]').length;
     $('planBox').hidden = !n; $('applyEmpty').hidden = n > 0;
     say($('applyEmptyP'), indexState ? 'Cette liste est vide.' : 'Aucun aperçu pour le moment. Choisis une liste ci-dessus, ou coche des fichiers dans le Scanner pour préparer leur renommage.');
     say($('selInfoA'), ticked ? `${plural(ticked, 'ligne cochée', 'lignes cochées')}.` : '');
@@ -1103,7 +1191,7 @@
     const r = await api(`/api/index/items?state=${state}&limit=${IDX_PAGE}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''));
     return r.ok ? { items: r.data.items, next: r.data.next ?? null, error: '' } : { items: [], next: cursor, error: r.error };
   }
-  const loadedNote = () => say($('renameStatus'), `${planBody.children.length} chargé(s)` + (idxNext ? ', d\'autres sont disponibles' : '') + '.');
+  const loadedNote = () => say($('renameStatus'), `${fileRows().length} chargé(s)` + (idxNext ? ', d\'autres sont disponibles' : '') + '.');
 
   async function loadIndex(state) {
     const token = ++idxLoad; // un clic plus récent remplace ce chargement
@@ -1123,7 +1211,7 @@
     moreBtn.disabled = false;
     if (token !== idxLoad) return; // une autre liste a été ouverte entre-temps
     const clash = clashes(items);
-    for (const it of items) planBody.append(planRow(it, clash));
+    for (const it of items) addRow(it, clash);
     idxNext = next; moreBtn.hidden = !next;
     loadedNote(); syncPlan();
     if (error) $('renameStatus').textContent += ` — ${error}`;
@@ -1131,7 +1219,7 @@
 
   // Lots de 500 (maximum de l'API : 1000) ; renvoie les chemins faits et l'erreur éventuelle.
   async function markSelection(url, btn, ask_) {
-    const boxes = [...planBody.querySelectorAll('input:checked')];
+    const boxes = [...planBody.querySelectorAll('input[data-src]:checked')];
     if (!boxes.length) { say($('renameStatus'), 'Rien de coché.'); return; }
     if (boxes.length > 50 && !(await ask({ title: `${ask_} ${plural(boxes.length, 'fichier', 'fichiers')} ?`, body: ['Cela ne modifie aucun fichier : seule la liste de suivi change.'], ok: 'Oui, continuer' }))) return;
     btn.disabled = true;
