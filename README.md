@@ -53,7 +53,8 @@ Voir `.env.example`. TMDb demande une clé v3 (`TMDB_API_KEY`) ou un jeton v4 (`
 | `GET /api/media/tracks?path=` | `{ path, originalLanguage, sizeBytes, tracks }` : pistes vidéo/audio/sous-titres (`index`, `type`, `codec`, `language`, `title`, `default`, `remove`, `quebec`). `remove` : `'vfq'`, `'ad'`, `'lang'` ou `null` (raison du retrait) ; `quebec` (= `remove === 'vfq'`) est gardé pour compatibilité. Demande `ffprobe` (503 s'il est absent). |
 | `POST /api/media/strip-quebec` | `{ path, dryRun? }` : retire les pistes VFQ (audio et sous-titres) et d'audiodescription sans réencodage (voir ci-dessous). Le nom de la route est historique. |
 | `POST /api/media/strip-quebec/batch`, `GET` (état), `POST .../cancel` | Même retrait en lot, un fichier à la fois (voir « Pistes VFQ et audiodescription »). |
-| `POST /api/rename/apply` | Après un renommage, les lignes d'index des fichiers concernés sont supprimées et revues au scan suivant. |
+| `GET /api/index/clean`, `GET /api/index/errors`, `POST /api/index/errors/dismiss`, `POST /api/media/strip-quebec/batch` `{ fromIndex }` | Section Nettoyer, erreurs des lots, retrait depuis l'index : voir `docs/API.md` (sections Scanner, Nettoyer, Renommer-Déplacer). |
+| `POST /api/rename/apply` | Refuse (par opération) deux destinations identiques dans la requête, ne s'arrête pas sur une erreur. Après un renommage, les lignes d'index des fichiers concernés sont supprimées et revues au scan suivant. |
 
 `/api/index` est un espace de noms (status, items, scan, ignore…), pas une ressource. Sans base (pas de cache), les routes `/api/index/*` répondent 503.
 

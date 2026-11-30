@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isVideo, LibraryPathError, resolveInRoot } from '../../core/library.js';
 import { MediaToolError, probeTracks } from '../../core/media/probe.js';
 import { stripQuebecAudio, type StripResult } from '../../core/media/strip.js';
+import type { LibraryIndex } from '../libraryIndex.js';
 import type { StripBatchJob } from '../stripBatch.js';
 import { isRelPath } from './libraryIndex.js';
 
@@ -42,7 +43,7 @@ function fail(request: FastifyRequest, reply: FastifyReply, err: unknown) {
   throw err;
 }
 
-export function registerMediaRoutes(app: FastifyInstance, mediaRoot: string, minAgeMs: number, batch: StripBatchJob, onStripped: OnStripped, resolveVo: ResolveVo): void {
+export function registerMediaRoutes(app: FastifyInstance, mediaRoot: string, minAgeMs: number, batch: StripBatchJob, onStripped: OnStripped, resolveVo: ResolveVo, index?: LibraryIndex): void {
   app.get<{ Querystring: { path: string } }>(
     '/api/media/tracks',
     { schema: { querystring: { type: 'object', required: ['path'], properties: { path: relPath } } } },
@@ -72,14 +73,26 @@ export function registerMediaRoutes(app: FastifyInstance, mediaRoot: string, min
     },
   );
 
-  // Lot : tout est validé avant de démarrer (un seul chemin invalide refuse tout le lot).
-  app.post<{ Body: { paths: string[] } }>(
+  // Lot : `paths` (tout est validé avant de démarrer : un seul chemin invalide refuse tout le lot) ou `fromIndex` (tous les fichiers à nettoyer de l'index ;
+  // un fichier disparu depuis devient une erreur de son élément, pas un refus du lot).
+  app.post<{ Body: { paths?: string[]; fromIndex?: boolean } }>(
     '/api/media/strip-quebec/batch',
-    { schema: { body: { type: 'object', required: ['paths'], properties: { paths: { type: 'array', minItems: 1, maxItems: 1000, items: relPath } } } } },
+    {
+      schema: {
+        body: {
+          type: 'object',
+          properties: { paths: { type: 'array', minItems: 1, maxItems: 1000, items: relPath }, fromIndex: { type: 'boolean' } },
+        },
+      },
+    },
     async (request, reply) => {
-      const paths = [...new Set(request.body.paths)];
+      const { fromIndex } = request.body;
+      if ((request.body.paths === undefined) === (fromIndex !== true)) return reply.code(400).send({ error: 'Fournir exactement un de `paths` ou `fromIndex: true`.' });
+      if (fromIndex && !index) return reply.code(503).send({ error: 'Index de la bibliothèque indisponible : aucune base de données configurée.' });
+      const paths = fromIndex ? index!.cleanPaths() : [...new Set(request.body.paths)];
+      if (paths.length === 0) return { started: false, total: 0 };
       try {
-        for (const p of paths) await resolveVideo(mediaRoot, p);
+        if (!fromIndex) for (const p of paths) await resolveVideo(mediaRoot, p);
       } catch (err) {
         return fail(request, reply, err);
       }

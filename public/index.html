@@ -15,6 +15,7 @@
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
+    html { scroll-padding-top: calc(104px + var(--act, 0px)); } /* la barre flottante ne masque pas l'élément qui prend le focus */
     body { margin: 0; font: 400 16px/1.5 var(--font); background: var(--white); color: var(--onyx); }
     h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
     h2 { font-size: 24px; } h3 { font-size: 18px; }
@@ -49,6 +50,7 @@
     input[type=text]:focus, input[type=search]:focus, select:focus { border-color: var(--sprout); }
     input[type=checkbox] { width: 24px; height: 24px; margin: 0; accent-color: var(--onyx); cursor: pointer; }
     label.cb { display: inline-grid; place-items: center; width: 40px; height: 40px; cursor: pointer; }
+    label.cb.txt { width: auto; grid-auto-flow: column; gap: 8px; padding-right: 8px; }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; }
     .chip { min-height: 40px; padding: 8px 16px; border-radius: 40px; border: 1px solid var(--onyx); background: transparent; color: var(--onyx); font: inherit; font-size: 14px; cursor: pointer; }
     .chip:hover { background: var(--bone); }
@@ -64,16 +66,13 @@
     #top nav { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; background: rgba(48, 50, 42, .9); color: var(--white); border-radius: 28px; padding: 8px 8px 8px 24px; box-shadow: 0 8px 32px rgba(0, 0, 0, .25); }
     .brand { font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
     .brand b { color: var(--sprout); font-weight: 700; }
-    #top nav ol { display: flex; align-items: center; gap: 4px; list-style: none; margin: 0 auto 0 0; padding: 0; }
+    #top nav ul { display: flex; align-items: center; gap: 4px; list-style: none; margin: 0 auto 0 0; padding: 0; }
     #top nav li { display: flex; align-items: center; }
-    #top nav li + li::before { content: "→" / ""; color: var(--fern); padding: 0 4px; }
     .step { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: 28px; border: 1px solid transparent; background: transparent; color: var(--white); font: inherit; cursor: pointer; }
     .step:hover { border-color: var(--white); }
-    .step i { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 1px solid currentColor; border-radius: 50%; font-size: 12px; font-style: normal; }
-    .step.alt { border-color: var(--white); }
-    .step .n { background: var(--onyx); color: var(--white); border-radius: 20px; padding: 0 8px; font-size: 12px; }
-    .step[aria-current=page], .step[aria-current=step] { background: var(--sprout); border-color: var(--sprout); color: var(--onyx); font-weight: 700; }
-    .step[aria-current] .n { background: var(--onyx); }
+    .step .n { background: var(--onyx); color: var(--white); border: 1px solid var(--fern); border-radius: 20px; padding: 0 8px; font-size: 12px; }
+    .step[aria-current=page] { background: var(--sprout); border-color: var(--sprout); color: var(--onyx); font-weight: 700; }
+    .step[aria-current] .n { border-color: var(--onyx); }
     #activity { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
     .task { display: flex; gap: 16px; align-items: flex-start; background: var(--white); color: var(--onyx); border: 1px solid var(--onyx); border-radius: 16px; padding: 8px 16px; }
     .task.stale, .task.lost, .task.error { border-width: 2px; padding: 7px 15px; }
@@ -110,20 +109,36 @@
     .card.empty .actions { justify-content: center; }
     .card.empty > * { margin-left: auto; margin-right: auto; max-width: 560px; }
     .note { border: 1px solid var(--onyx); border-radius: 16px; padding: 16px; font-size: 14px; }
+    .note > * + * { margin-top: 8px; }
     .note b::before { content: "! "; }
+    .errbox { border-width: 2px; padding: 15px; background: var(--white); }
+    .errbox h3 { font-size: 16px; }
+    .errbox h3::before { content: "✕ "; }
+    .errbox ul { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; border: 1px solid var(--mist); border-radius: 8px; }
+    .errbox li { padding: 8px 16px; border-bottom: 1px solid var(--mist); overflow-wrap: anywhere; }
+    .errbox li:last-child { border-bottom: 0; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 16px; }
+    .stat { display: block; min-height: 40px; padding: 16px; border: 1px solid var(--mist); border-radius: 16px; background: var(--white); color: var(--onyx); font-size: 14px; }
+    .stat b { display: block; font-size: 32px; line-height: 1.1; font-weight: 700; }
+    .stat small { display: block; color: var(--moss); font-size: 12px; }
+    a.stat { text-decoration: underline; }
+    a.stat:hover { background: var(--bone); }
+    a.stat::after { content: " →"; }
     .tbl { background: var(--white); border: 1px solid var(--mist); border-radius: 16px; overflow: auto; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 0 16px; border-bottom: 1px solid var(--mist); font-size: 14px; }
     th { position: sticky; top: 0; z-index: 1; background: var(--white); font-weight: 600; height: 40px; white-space: nowrap; box-shadow: 0 1px 0 var(--mist); }
     tbody tr:hover { background: var(--bone); }
-    .sortbtn { font: inherit; font-weight: 600; background: none; border: 0; padding: 8px 0; min-height: 40px; cursor: pointer; color: inherit; }
-    .sortbtn[data-dir]::after { content: " ▲"; } .sortbtn[data-dir="-1"]::after { content: " ▼"; }
-    #vp { max-height: min(70vh, 640px); }
-    #results { table-layout: fixed; min-width: 1152px; }
-    #results tbody td { height: 40px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #results tbody td.sp { height: auto; padding: 0; border: 0; }
-    #results td.pad0, #results th.pad0 { padding: 0 0 0 8px; }
-    .c-chk { width: 56px; } .c-type { width: 96px; } .c-se { width: 88px; } .c-q { width: 136px; } .c-l { width: 216px; } .c-file { width: 280px; } .c-found { width: 320px; }
+    td.num { text-align: right; white-space: nowrap; }
+    td.pad0, th.pad0 { padding: 0 0 0 8px; width: 56px; }
+    td.st { white-space: normal; }
+    #planTbl, #cleanTbl { min-width: 640px; }
+    #planTbl td { padding-top: 4px; padding-bottom: 4px; }
+    #planTbl td.mono { overflow-wrap: anywhere; word-break: normal; }
+    /* Deux fichiers pour la même destination : bordure épaisse et mot explicite, jamais la couleur seule. */
+    #planTbl tr.dup td { border-top: 2px solid var(--onyx); border-bottom: 2px solid var(--onyx); background: var(--white); }
+    #planTbl tr.dup td:first-child { box-shadow: inset 6px 0 0 var(--onyx); }
+    #planTbl .clash { font-weight: 600; margin-top: 4px; }
     .list { background: var(--white); border: 1px solid var(--mist); border-radius: 16px; max-height: 360px; overflow: auto; }
     .list .row { display: flex; gap: 8px; align-items: center; min-height: 40px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--mist); font-size: 14px; }
     .list .row:last-child { border-bottom: 0; }
@@ -138,7 +153,8 @@
     .crumbs span { color: var(--moss); }
     .drop { border: 1px dashed var(--onyx); border-radius: 24px; padding: 24px; text-align: center; background: var(--white); }
     .drop.over { background: var(--wash); border-style: solid; }
-    .st { white-space: normal; }
+    #dropRes { list-style: none; margin: 16px 0 0; padding: 0; text-align: left; }
+    #dropRes li { padding: 8px 0; border-top: 1px solid var(--mist); font-size: 14px; overflow-wrap: anywhere; }
     #batchList, #trkPlan ul { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; border: 1px solid var(--mist); border-radius: 16px; background: var(--white); }
     #batchList li, #trkPlan li { padding: 8px 16px; border-bottom: 1px solid var(--mist); font-size: 14px; overflow-wrap: anywhere; }
     #batchList li:last-child, #trkPlan li:last-child { border-bottom: 0; }
@@ -162,24 +178,19 @@
     dialog .actions { justify-content: flex-end; }
     #dlgB > * + * { margin-top: 8px; }
 
+    .short { display: none; }
     @media (max-width: 719px) {
       #top { top: 16px; }
       #top nav { padding: 8px 8px 8px 16px; }
-      #top nav ol { order: 3; flex: 1 1 100%; margin: 0; }
-      #top nav li { flex: 1; } #top nav li + li::before { display: none; }
-      #top nav ol .step { flex: 1; justify-content: center; }
-      .step { padding: 8px 4px; gap: 4px; font-size: 14px; } .step i { width: 20px; height: 20px; font-size: 11px; }
-      #langsTab { margin-left: auto; padding: 8px 16px; } .long { display: none; }
+      #top nav ul { order: 3; flex: 1 1 100%; margin: 0; }
+      #top nav li { flex: 1; }
+      #top nav ul .step { flex: 1; justify-content: center; padding: 8px 4px; gap: 4px; font-size: 14px; }
+      .long { display: none; } .short { display: inline; }
       .hero { padding: calc(152px + var(--act, 0px)) 16px 32px; }
       .hero h1 { font-size: 32px; } .lede { font-size: 16px; }
       .card { padding: 16px; } dialog { padding: 24px 16px; }
-      .hm { display: none; } #results { min-width: 560px; } .c-found, .c-file { width: auto; } .c-l { width: 208px; }
+      th, td { padding: 0 8px; }
     }
-    @media (max-width: 1100px) { .hm { display: none; } #results { min-width: 560px; } .c-found, .c-file { width: auto; } .c-l { width: 208px; } } /* sinon la colonne « Langues » (badge « À nettoyer ») sort de l'écran vers 1024 px */
-    #results.compact .hm { display: none; } #results.compact { min-width: 640px; } #results.compact .c-found, #results.compact .c-file { width: auto; }
-    @media (max-width: 719px) { #results.compact { min-width: 0; } #results.compact .c-found { display: none; } #results.compact .c-l { width: 208px; } th, td { padding: 0 8px; } }
-    .short { display: none; } @media (max-width: 719px) { .short { display: inline; } }
-    @media (min-width: 720px) { #langsTab { margin-left: 0; } }
     @media (prefers-reduced-motion: reduce) {
       .task .ico { animation: none !important; border-top-color: var(--mist); }
       .pb.ind i { animation: none; width: 100%; opacity: .35; } .pb i { transition: none; }
@@ -189,16 +200,15 @@
 <body>
 <a class="skip" href="#main">Aller au contenu</a>
 <div id="top"><div class="in">
-  <nav aria-label="Étapes">
+  <nav aria-label="Sections">
     <span class="brand">Media<b>Forge</b></span>
-    <ol>
-      <li><button class="step" data-go="scan"><i aria-hidden="true">1</i>Scanner</button></li>
-      <li><button class="step" data-go="check"><i aria-hidden="true">2</i>Vérifier</button></li>
-      <li><button class="step" data-go="apply"><i aria-hidden="true">3</i>Appliquer</button></li>
-    </ol>
-    <button class="step alt" id="langsTab" data-go="langs"><span class="long">Nettoyer les langues</span><span class="short">Langues</span><span class="n" id="navVfq" hidden></span></button>
+    <ul>
+      <li><button class="step" data-go="scan">Scanner</button></li>
+      <li><button class="step" data-go="clean">Nettoyer <span class="n" id="navClean" hidden></span></button></li>
+      <li><button class="step" data-go="rename"><span class="long">Renommer / Déplacer</span><span class="short">Renommer</span> <span class="n" id="navRename" hidden></span></button></li>
+    </ul>
   </nav>
-  <div id="activity" aria-label="Tâches en cours"></div>
+  <div id="activity" role="group" aria-label="Tâches en cours"></div>
 </div></div>
 <div id="actLive" class="sr" role="status" aria-live="polite"></div>
 
@@ -213,80 +223,110 @@
 
 <main id="main">
   <div id="fatal" class="note" role="alert" hidden></div>
+  <div id="noIdx" class="note" role="alert" hidden><b>Index de la bibliothèque indisponible.</b> Aucune base de données n'est configurée sur le serveur : le scan, le nettoyage et le renommage depuis l'index ne fonctionnent pas.</div>
 
   <!-- 1. Scanner -->
   <section data-view="scan">
     <div class="card">
-      <h2>Ton dossier de médias</h2>
+      <h2>Scan de la bibliothèque</h2>
+      <p>Le scan parcourt ton dossier de médias, vérifie les titres auprès des services de recherche, puis lit les pistes audio et sous-titres de chaque fichier. Rien n'est modifié.</p>
+      <p class="muted">Un nouveau scan est rapide : un fichier déjà connu (même chemin, même taille, même date) n'est ni re-vérifié ni re-analysé. Seuls les fichiers nouveaux ou modifiés sont traités.</p>
+      <div class="actions"><button class="btn primary" id="scanBtn">Scanner la bibliothèque</button></div>
+      <div id="scanProg" hidden>
+        <div class="pb" id="scanPb" role="progressbar" aria-label="Progression du scan" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      </div>
+      <p id="scanLine" role="status" aria-live="polite"></p>
+      <p class="muted" id="scanLast"></p>
+    </div>
+    <div class="card">
+      <h2>Ce que contient ta bibliothèque</h2>
+      <div class="stats" id="stats"></div>
+      <p class="muted" id="statsNote"></p>
+    </div>
+    <div class="card">
+      <h3>Parcourir un dossier</h3>
       <nav class="crumbs" id="crumbs" aria-label="Chemin du dossier"></nav>
       <div id="list" class="list"></div>
       <div class="actions">
-        <button class="btn primary" id="anaDir">Analyser ce dossier</button>
-        <button class="btn" id="anaSel" disabled>Analyser les fichiers cochés</button>
-        <button class="btn ghost" id="planSel" disabled>Passer directement à l'aperçu du renommage</button>
+        <button class="btn" id="planSel" disabled>Préparer le renommage des fichiers cochés</button>
       </div>
-      <p class="muted">« Analyser ce dossier » inclut les sous-dossiers. L'analyse lit seulement les noms de fichiers : rien n'est modifié.</p>
+      <p class="muted">Utile pour voir les pistes d'un fichier (« Pistes ») ou renommer quelques fichiers précis sans passer par le scan. Seuls les noms sont lus, rien n'est modifié.</p>
       <p class="muted" id="libStatus" role="status" aria-live="polite"></p>
-    </div>
-    <div class="card" id="scanDone" hidden>
-      <h3 id="scanDoneT"></h3>
-      <div class="actions"><button class="btn" data-go="check">Voir les résultats</button></div>
     </div>
     <div class="drop" id="drop">
       <p><b>Juste envie de tester un nom de fichier ?</b></p>
       <p class="muted">Glisse des fichiers ici : seul leur nom est lu, rien n'est envoyé ni déplacé.</p>
       <div class="actions" style="justify-content:center"><input id="pick" class="sr" type="file" multiple><label class="btn" for="pick">Choisir des fichiers</label></div>
+      <ul id="dropRes" aria-label="Résultat des noms testés"></ul>
     </div>
   </section>
 
-  <!-- 2. Vérifier -->
-  <section data-view="check" hidden>
-    <div class="note vfqWarn" hidden></div>
-    <div class="card empty" id="checkEmpty">
-      <h2 id="checkEmptyT"></h2>
-      <p id="checkEmptyP"></p>
-      <div class="actions"><button class="btn primary" id="checkEmptyBtn" data-go="scan">Aller scanner mon dossier</button></div>
-    </div>
-    <div id="checkMain">
-      <div class="card" id="vfqHint" hidden>
-        <p><b id="vfqHintN"></b> des pistes à nettoyer : audio ou sous-titres français québécois (VFQ), audiodescription, ou autres langues que la version originale et le français. Tu peux les retirer pour ne garder que le reste.</p>
-        <div class="actions"><button class="btn" data-go="langs">Nettoyer les langues</button></div>
-      </div>
-      <div id="slotCheck"></div>
+  <!-- 2. Nettoyer -->
+  <section data-view="clean" hidden>
+    <div class="note errbox" id="errStrip" role="alert" hidden></div>
+    <div class="card" id="batch" hidden>
+      <h2 id="batchT"></h2>
+      <div class="pb" id="batchPb" role="progressbar" aria-label="Progression du nettoyage" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <p id="batchMeta"></p>
+      <ul id="batchList"></ul>
       <div class="actions">
-        <span id="selInfoC" class="muted">Aucun fichier coché.</span>
+        <button class="btn" id="batchStop">Arrêter</button>
+        <button class="btn" id="batchClose" hidden>Fermer ce résumé</button>
+      </div>
+    </div>
+    <div class="card">
+      <p>Le nettoyage retire l'audio VFQ, les sous-titres VFQ, les pistes d'audiodescription (quelle que soit leur langue) et les pistes audio ou sous-titres dans une autre langue que la version originale et le français. Il garde le reste : VFF, version originale, image. Si la version originale est inconnue, les autres langues ne sont pas touchées. <b>Le fichier d'origine est remplacé, sans sauvegarde.</b></p>
+      <p class="muted">Aucun scan n'est nécessaire avant de nettoyer : la liste vient du dernier scan. Un fichier qui pose problème est signalé, et le nettoyage continue avec les suivants. Limite connue : dans un fichier mp4, la VFQ n'est repérée que si le titre de la piste le dit clairement ; le format mkv est recommandé.</p>
+      <p class="muted" id="cleanUnprobed" hidden></p>
+    </div>
+    <div class="card empty" id="cleanEmpty" hidden>
+      <h2 id="cleanEmptyT"></h2>
+      <p id="cleanEmptyP"></p>
+      <div class="actions"><button class="btn" data-go="scan">Aller au scanner</button></div>
+    </div>
+    <div id="cleanMain" hidden>
+      <p id="cleanSum"></p>
+      <div class="tbl" style="margin-top:16px" tabindex="0" role="region" aria-label="Fichiers à nettoyer (zone défilante)">
+        <table id="cleanTbl" aria-label="Fichiers à nettoyer">
+          <thead><tr><th class="pad0"><span class="sr">Cocher</span></th><th>Fichier</th><th class="num">Pistes à retirer</th><th class="num">Taille</th><th><span class="sr">Détail</span></th></tr></thead>
+          <tbody id="cleanBody"></tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <span id="selInfoC" class="muted"></span>
         <button class="btn" data-act="all">Tout cocher</button>
         <button class="btn" data-act="none">Tout décocher</button>
+        <button class="btn" id="cleanMore" hidden>Charger la suite</button>
         <span class="grow"></span>
-        <button class="btn primary" id="planBtn" disabled>Préparer le renommage</button>
+        <button class="btn danger" id="stripBtn" disabled>Nettoyer</button>
       </div>
-      <p class="muted" id="prepMsg" role="status" aria-live="polite"></p>
+      <p class="muted" id="stripMsg" role="status" aria-live="polite"></p>
     </div>
   </section>
 
-  <!-- 3. Appliquer -->
-  <section data-view="apply" hidden>
-    <div class="card" id="srcBox">
+  <!-- 3. Renommer / Déplacer -->
+  <section data-view="rename" hidden>
+    <div class="note errbox" id="errRename" role="alert" hidden></div>
+    <div class="card">
       <h3>Que veux-tu renommer ?</h3>
       <div class="chips" id="srcChips" role="group" aria-label="Liste à afficher"></div>
-      <p class="muted" id="idxMsg"></p>
-      <div class="actions" style="margin-top:8px"><button class="btn" id="idxScan">Scanner la bibliothèque maintenant</button></div>
+      <p class="muted">Les listes viennent du dernier scan. Pour les mettre à jour : <a href="#scan">scanner la bibliothèque</a>.</p>
     </div>
     <div class="card empty" id="applyEmpty">
       <h2>Rien à renommer ici</h2>
       <p id="applyEmptyP"></p>
-      <div class="actions"><button class="btn" id="applyEmptyBtn" data-go="check">Aller à l'étape 2</button></div>
+      <div class="actions"><button class="btn" data-go="scan">Aller au scanner</button></div>
     </div>
     <div id="planBox">
       <h2 id="planTitle">Aperçu du renommage</h2>
       <p class="muted" style="margin-top:8px">Rien n'est modifié tant que tu n'as pas confirmé. Rien n'est coché au départ : coche toi-même les lignes à renommer.</p>
-      <p class="muted" id="dupHelp" style="margin-top:8px" hidden>Ces fichiers auraient le même nouveau nom : ils ne seront pas renommés tant que tu n'en as pas supprimé ou ignoré un.</p>
-      <div class="tbl" style="margin-top:16px"><table aria-label="Aperçu du renommage"><thead><tr><th class="c-chk pad0"><span class="sr">Cocher</span></th><th>Nom actuel</th><th>Nouveau nom</th><th>État</th></tr></thead><tbody id="planBody"></tbody></table></div>
+      <p class="note" id="dupHelp" style="margin-top:8px" hidden><b>Deux fichiers pour le même nouveau nom.</b> Ces lignes ne peuvent pas être cochées : aucun des deux ne sera renommé tant que tu n'en as pas supprimé ou ignoré un (« Ne plus proposer ce fichier »).</p>
+      <div class="tbl" style="margin-top:16px"><table id="planTbl" aria-label="Aperçu du renommage"><thead><tr><th class="pad0"><span class="sr">Cocher</span></th><th>Nom actuel</th><th>Nouveau nom</th><th>État</th></tr></thead><tbody id="planBody"></tbody></table></div>
       <div class="actions">
         <span id="selInfoA" class="muted"></span>
         <button class="btn" data-act="all">Tout cocher</button>
         <button class="btn" data-act="none">Tout décocher</button>
-        <label class="cb" title="Renomme chaque fichier dans son dossier actuel, sans le déplacer (utile quand une ancienne version occupe déjà la destination)."><input type="checkbox" id="keepFolder"> Renommer sans déplacer</label>
+        <label class="cb txt" title="Renomme chaque fichier dans son dossier actuel, sans le déplacer (utile quand une ancienne version occupe déjà la destination)."><input type="checkbox" id="keepFolder"> Renommer sans déplacer</label>
         <button class="btn" id="moreBtn" hidden>Charger la suite</button>
         <button class="btn" id="ignoreBtn" hidden>Ne plus proposer la sélection</button>
         <button class="btn" id="unignoreBtn" hidden>Proposer à nouveau la sélection</button>
@@ -298,83 +338,19 @@
     </div>
   </section>
 
-  <!-- Nettoyer les langues -->
-  <section data-view="langs" hidden>
-    <div class="note vfqWarn" hidden></div>
-    <div class="card" id="batch" hidden>
-      <h2 id="batchT"></h2>
-      <div class="pb" id="batchPb" role="progressbar" aria-label="Progression du retrait" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-      <p id="batchMeta"></p>
-      <ul id="batchList"></ul>
-      <div class="actions">
-        <button class="btn" id="batchStop">Arrêter</button>
-        <button class="btn" id="batchClose" hidden>Fermer ce résumé</button>
-      </div>
-    </div>
-    <div class="card empty" id="langsEmpty">
-      <h2>Pas encore de résultats</h2>
-      <p>Lance d'abord une analyse : MediaForge repère alors les fichiers qui contiennent de l'audio ou des sous-titres français québécois (VFQ), une piste d'audiodescription, ou des pistes dans une autre langue que la version originale et le français.</p>
-      <div class="actions"><button class="btn primary" data-go="scan">Aller scanner mon dossier</button></div>
-    </div>
-    <div class="card empty" id="langsClean" hidden>
-      <h2>✓ Aucun fichier à nettoyer</h2>
-      <p>Tous les fichiers analysés sont déjà propres.</p>
-    </div>
-    <div id="langsMain" hidden>
-      <div class="card">
-        <p>MediaForge retire l'audio VFQ, les sous-titres VFQ, les pistes d'audiodescription (quelle que soit leur langue) et les pistes audio ou sous-titres dans une autre langue que la version originale et le français. Il garde le reste : VFF, version originale, image. Si la version originale est inconnue, les autres langues ne sont pas touchées. <b>Le fichier d'origine est remplacé, sans sauvegarde.</b></p>
-        <p class="muted">Pour voir le détail d'un fichier avant d'agir, clique sur « Pistes » : tu pourras simuler le retrait. Limite connue : dans un fichier mp4, la VFQ n'est repérée que si le titre de la piste le dit clairement ; le format mkv est recommandé.</p>
-      </div>
-      <div id="slotLangs" style="margin-top:24px"></div>
-      <div class="actions">
-        <span id="selInfoL" class="muted"></span>
-        <button class="btn" data-act="all">Tout sélectionner</button>
-        <button class="btn" data-act="none">Tout désélectionner</button>
-        <span class="grow"></span>
-        <button class="btn danger" id="stripBtn" disabled>Retirer VFQ, audiodescription et autres langues</button>
-      </div>
-      <p class="muted" id="stripMsg" role="status" aria-live="polite"></p>
-    </div>
-  </section>
-
-  <!-- Tableau de résultats partagé entre « Vérifier » et « Nettoyer les langues » (déplacé dans le bon écran par go()) -->
-  <div id="res">
-    <div class="actions" style="margin-top:0">
-      <label class="sr" for="resFilter">Rechercher dans les résultats</label>
-      <input id="resFilter" type="search" placeholder="Rechercher un nom, un titre…" autocomplete="off" style="flex:1 1 240px;max-width:400px">
-      <div class="chips" id="chips" role="group" aria-label="Filtres"></div>
-    </div>
-    <p class="muted" id="resCount" style="margin:8px 0"></p>
-    <div class="tbl" id="vp" tabindex="0" role="region" aria-label="Résultats de l'analyse (zone défilante)">
-      <table id="results" aria-label="Résultats de l'analyse">
-        <thead><tr aria-rowindex="1">
-          <th class="c-chk pad0"><span class="sr">Cocher</span></th>
-          <th class="c-file" aria-sort="none"><button class="sortbtn" data-k="path">Fichier</button></th>
-          <th class="c-found" aria-sort="none"><button class="sortbtn" data-k="found">Ce qui a été trouvé</button></th>
-          <th class="c-type hm" aria-sort="none"><button class="sortbtn" data-k="kind">Type</button></th>
-          <th class="c-se hm">Épisode</th>
-          <th class="c-q hm" aria-sort="none"><button class="sortbtn" data-k="quality">Qualité</button></th>
-          <th class="c-l" aria-sort="none"><button class="sortbtn" data-k="vfq">Langues</button></th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <p class="muted" id="resEmpty" style="margin-top:16px" hidden>Aucun fichier ne correspond à ce filtre.</p>
-  </div>
-
   <details id="adv">
     <summary>Options avancées</summary>
     <div class="inner">
       <div>
         <h3>Où chercher les titres</h3>
-        <p class="muted">« Automatique » convient presque toujours : MediaForge choisit tout seul le meilleur service (films, séries, animes).</p>
+        <p class="muted">« Automatique » convient presque toujours : MediaForge choisit tout seul le meilleur service (films, séries, animes). Ce choix sert au scan et à l'aperçu d'un renommage.</p>
         <label class="sr" for="provider">Service de recherche</label>
         <select id="provider"><option value="auto">Automatique</option></select>
         <ul id="provList" aria-label="État des services de recherche"></ul>
       </div>
       <div>
         <h3>Mémoire des recherches</h3>
-        <p class="muted">MediaForge garde en mémoire les réponses déjà obtenues pour aller plus vite. Si un titre a été mal reconnu, vide cette mémoire puis relance l'analyse : les recherches seront refaites. Aucun de tes fichiers n'est touché.</p>
+        <p class="muted">MediaForge garde en mémoire les réponses déjà obtenues pour aller plus vite. Si un titre a été mal reconnu, vide cette mémoire puis relance le scan : les recherches seront refaites. Aucun de tes fichiers n'est touché.</p>
         <div class="actions"><button class="btn" id="clearCache">Vider la mémoire des recherches</button><span class="muted" id="cacheMsg" role="status" aria-live="polite"></span></div>
       </div>
       <p class="muted" id="ver"></p>
@@ -408,6 +384,7 @@
   const fmtBytes = n => n >= 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' Go' : n >= 1e6 ? Math.round(n / 1e6) + ' Mo' : Math.round(n / 1e3) + ' Ko';
   const dur = ms => { const s = Math.max(0, Math.round(ms / 1000)), m = Math.floor(s / 60 % 60), h = Math.floor(s / 3600); return h ? `${h} h ${String(m).padStart(2, '0')} min` : m ? `${m} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`; };
   const when = t => new Date(t).toLocaleString('fr-FR');
+  function td(tr, cls, ...kids) { const c = el('td', { className: cls }); c.append(...kids); tr.append(c); return c; }
 
   // Appel d'API qui ne lève jamais : status 0 = serveur injoignable. `body` absent = pas de corps (GET, DELETE).
   async function api(url, method = 'GET', body) {
@@ -431,34 +408,39 @@
     return new Promise(r => dlg.addEventListener('close', () => r(dlg.returnValue === 'ok'), { once: true }));
   }
 
-  // ---- Écrans et barre d'étapes ----
-  const VIEWS = {
-    scan: ['Étape 1 sur 3', 'Choisis ce que tu veux ', 'analyser', "MediaForge lit les noms de tes fichiers et cherche de quoi il s'agit (film, série, anime). Rien n'est modifié."],
-    check: ['Étape 2 sur 3', 'Vérifie ce qui a été ', 'trouvé', 'Chaque ligne montre ce que MediaForge a reconnu. Coche les fichiers à renommer, puis passe à la suite.'],
-    apply: ['Étape 3 sur 3', 'Renomme en toute ', 'sécurité', "Tu vois l'aperçu de chaque nouveau nom. Rien ne change tant que tu n'as pas confirmé."],
-    langs: ['Bonus', 'Nettoie les ', 'langues', "Retire l'audio et les sous-titres VFQ, l'audiodescription et les autres langues (hors version originale et français) de plusieurs fichiers d'un coup."],
+  // ---- Onglets : indépendants, utilisables dans n'importe quel ordre ; l'onglet actif vit dans le hash de l'URL ----
+  const TABS = {
+    scan: ['Scanner', 'Garde ta bibliothèque ', 'à jour', "Un scan relit ton dossier de médias, vérifie les titres et repère les pistes à retirer. Ensuite, nettoyer et renommer se font sans rescanner."],
+    clean: ['Nettoyer', 'Nettoie les ', 'langues', "Retire l'audio et les sous-titres VFQ, l'audiodescription et les autres langues (hors version originale et français) de plusieurs fichiers d'un coup."],
+    rename: ['Renommer / Déplacer', 'Renomme en toute ', 'sécurité', "Tu vois l'aperçu de chaque nouveau nom. Rien ne change tant que tu n'as pas confirmé."],
   };
-  const slots = { check: $('slotCheck'), langs: $('slotLangs') };
-  let view = null;
+  let view = null, renameInit = false;
 
   function go(v, focus = true) {
-    if (!VIEWS[v]) v = 'scan';
+    if (!TABS[v]) v = 'scan';
     view = v;
     for (const s of document.querySelectorAll('[data-view]')) s.hidden = s.dataset.view !== v;
-    for (const b of document.querySelectorAll('nav [data-go]')) { if (b.dataset.go === v) b.setAttribute('aria-current', v === 'langs' ? 'page' : 'step'); else b.removeAttribute('aria-current'); }
-    const [eye, a, b, c] = VIEWS[v];
+    for (const b of document.querySelectorAll('nav [data-go]')) { if (b.dataset.go === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+    const [eye, a, b, c] = TABS[v];
     say($('eyebrow'), eye);
     $('h1').replaceChildren(a, el('span', { className: 'acc', textContent: b }));
     say($('lede'), c);
-    $('res').hidden = !slots[v]; // le tableau n'appartient à aucune section tant qu'il n'a pas été déplacé : sans ça il s'affiche sous l'étape 1 au chargement
-    if (slots[v]) { slots[v].append($('res')); setMode(v === 'langs' ? 'vfq' : 'check'); }
     history.replaceState(null, '', '#' + v);
-    document.title = (drawTitle.prefix ?? '') + 'MediaForge';
-    syncAll();
+    drawTitle();
+    if (v === 'scan') refreshStatus();
+    else if (v === 'clean') { if (!cleanLoaded) loadClean(true); loadErrors('strip'); batchPoll(); refreshStatus(); }
+    else { if (!renameInit) { renameInit = true; loadIndex('to_rename'); } loadErrors('rename'); refreshStatus(); }
+    syncLib(); syncClean(); syncPlan();
     if (focus) { scrollTo(0, 0); $('h1').focus({ preventScroll: true }); }
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
   addEventListener('hashchange', () => go(location.hash.slice(1), false));
+  // Un compteur du Scanner ouvre directement la liste correspondante.
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[data-state]');
+    if (!a) return;
+    e.preventDefault(); renameInit = true; go('rename'); loadIndex(a.dataset.state);
+  });
 
   // ---- Services de recherche (options avancées) ----
   let provFirst = true;
@@ -503,219 +485,12 @@
     say($('cacheMsg'), r.ok ? `✓ Mémoire vidée (${plural(r.data.cleared, 'entrée', 'entrées')}).` : r.error);
   };
 
-  // ---- Résultats d'analyse : lignes en données, filtrées/triées, seule la fenêtre visible est dans le DOM ----
-  const rows = []; // {ord, path, mtimeMs, parsed, provider, matches, episodes, error, vfq, vfqTracks, vfqError, local}
-  const rowByPath = new Map(); // fichiers du serveur uniquement (les fichiers glissés n'ont pas de chemin réel)
-  const sels = { check: new Set(), vfq: new Set() };
-  const MAX_BATCH = 1000;
-  const vp = $('vp'), body = $('results').querySelector('tbody'), table = $('results'), resFilter = $('resFilter');
-  const RH = 40, BUF = 10, COLS = 7, coll = new Intl.Collator(undefined, { numeric: true });
-  const CHIPS = [['all', 'Tous'], ['review', 'À vérifier'], ['vfq', 'À nettoyer']];
-  const cnt = { review: 0, vfq: 0 };
-  let mode = 'check', fchip = 'all', shown = [], filt = '', sortKey = null, sortDir = 1, ver = 0, pf = -1, pl = -1, pver = -1, raf = 0, ftimer = 0, vfqUnavail = null;
-  const sel = () => sels[mode];
-
-  function foundState(r) {
-    if (r.error) return { ok: false, label: '✕ Erreur', text: r.error };
-    const m = r.matches?.[0], ep = r.episodes?.[0];
-    if (!m) return { ok: false, label: '? Introuvable', text: r.parsed?.title ?? '' };
-    const good = m.score >= 0.6; // même seuil que le plan de renommage (« Prêt » / « À vérifier »)
-    return { ok: good, label: good ? '✓ Trouvé' : '! À vérifier', text: `${m.title}${m.year ? ` (${m.year})` : ''}${ep?.title ? ` — ${ep.title}` : ''}` };
-  }
-  const needsCheck = r => !foundState(r).ok;
-  const hay = r => r.hay ??= [r.path, r.parsed?.title, foundState(r).text].join('\n').toLowerCase();
-  const bestScore = r => (!r.error && r.matches?.length ? r.matches[0].score : -1);
-  const SORT_VAL = {
-    path: r => r.path, found: bestScore, kind: r => r.parsed?.kind ?? '',
-    quality: r => [r.parsed?.resolution, r.parsed?.source, r.parsed?.videoCodec].filter(Boolean).join(' · '), vfq: r => (r.vfq ? 1 : 0),
-  };
-  const pass = r => (mode === 'vfq' ? r.vfq : fchip === 'review' ? needsCheck(r) : fchip === 'vfq' ? r.vfq : true) && (!filt || hay(r).includes(filt));
-  const recount = () => { cnt.review = cnt.vfq = 0; for (const r of rows) { cnt.review += needsCheck(r); cnt.vfq += !!r.vfq; } };
-
-  const cbox = (path, checked) => {
-    const input = el('input', { type: 'checkbox', checked });
-    input.dataset.p = path; input.setAttribute('aria-label', 'Cocher ' + path);
-    return el('label', { className: 'cb' }, input);
-  };
-  function td(tr, cls, ...kids) { const c = el('td', { className: cls }); c.append(...kids); tr.append(c); return c; }
-
-  function rowTr(r, i) {
-    const p = r.parsed ?? {}, f = foundState(r);
-    const tr = el('tr');
-    tr.setAttribute('aria-rowindex', i + 2); // l'en-tête est la ligne 1
-    td(tr, 'pad0', r.local ? '' : cbox(r.path, sel().has(r.path)));
-    td(tr, '', r.path).title = r.path;
-    const fc = td(tr, 'c-found', el('span', { className: 'badge' + (f.ok ? '' : ' warn'), textContent: f.label }), ' ', f.text);
-    fc.title = r.matches?.length > 1 ? r.matches.slice(0, 5).map(m => `${m.title}${m.year ? ` (${m.year})` : ''} — ${Math.round(m.score * 100)} %`).join('\n') : f.text;
-    td(tr, 'hm', p.kind ?? '');
-    td(tr, 'hm', p.season != null || p.episodes?.length ? `S${p.season ?? '?'} É${p.episodes?.join(',') || '—'}` : '');
-    td(tr, 'hm', [p.resolution, p.source, p.videoCodec].filter(Boolean).join(' · '));
-    const lc = td(tr, '');
-    if (r.vfq) lc.append(el('span', { className: 'badge warn', title: plural(r.vfqTracks, 'piste à retirer', 'pistes à retirer') + ' (audio ou sous-titres VFQ, audiodescription, autre langue)', textContent: 'À nettoyer' }), ' ');
-    else if (r.vfqError) lc.append(el('span', { className: 'badge warn', title: r.vfqError, textContent: '? Illisible' }), ' ');
-    if (!r.local) { const b = el('button', { className: 'btn ghost mini', textContent: 'Pistes' }); b.dataset.trk = r.path; b.setAttribute('aria-label', 'Voir les pistes de ' + r.path); lc.append(b); }
-    return tr;
-  }
-  const spacer = n => { const tr = el('tr'), c = td(tr, 'sp', ''); tr.setAttribute('aria-hidden', 'true'); c.colSpan = COLS; c.style.height = n * RH + 'px'; return tr; };
-
-  // Ne peint que la fenêtre [first, last) + deux espaceurs ; saute le repaint si rien n'a changé (pas de scintillement pendant l'arrivée des lignes).
-  function paint() {
-    raf = 0;
-    const vh = Math.min(640, innerHeight * .7); // pas vp.clientHeight : il reste minuscule tant que les espaceurs n'ont pas agrandi la boîte
-    const first = Math.max(0, Math.floor(vp.scrollTop / RH) - BUF), last = Math.min(shown.length, Math.ceil((vp.scrollTop + vh) / RH) + BUF);
-    say($('resCount'), mode === 'vfq' ? `${plural(shown.length, 'fichier à nettoyer affiché', 'fichiers à nettoyer affichés')} sur ${cnt.vfq}` : `${shown.length} affiché(s) sur ${rows.length}`);
-    $('resEmpty').hidden = shown.length > 0 || !rows.length;
-    table.setAttribute('aria-rowcount', shown.length + 1);
-    if (first === pf && last === pl && ver === pver) return;
-    pf = first; pl = last; pver = ver;
-    const frag = [];
-    if (first) frag.push(spacer(first));
-    for (let i = first; i < last; i++) frag.push(rowTr(shown[i], i));
-    if (shown.length > last) frag.push(spacer(shown.length - last));
-    body.replaceChildren(...frag);
-  }
-  const draw = () => { raf ||= requestAnimationFrame(paint); };
-
-  // Recalcule tout (filtre puis tri) sur TOUTES les lignes, puis repeint la fenêtre.
-  function rebuild() {
-    const a = rows.filter(pass);
-    if (sortKey) {
-      const f = SORT_VAL[sortKey];
-      a.sort((x, y) => { const u = f(x), v = f(y); return (typeof u === 'string' ? coll.compare(u, v) : u - v) * sortDir || x.ord - y.ord; });
-    }
-    shown = a; ver++;
-    drawChips(); syncAll(); draw();
-  }
-
-  function addRows(items) {
-    const start = rows.length;
-    for (const it of items) {
-      const r = { vfq: false, vfqTracks: 0, vfqError: null, ...it, ord: rows.length };
-      rows.push(r);
-      if (!r.local) rowByPath.set(r.path, r);
-      cnt.review += needsCheck(r); cnt.vfq += !!r.vfq;
-    }
-    // shortcut: avec un tri actif chaque lot retrie toutes les lignes (~ms pour 10 000) ; passer à une insertion fusionnée au-delà de 100 000 lignes.
-    if (sortKey) return rebuild();
-    for (let i = start; i < rows.length; i++) if (pass(rows[i])) shown.push(rows[i]);
-    ver++; drawChips(); syncAll(); draw();
-  }
-
-  function resetRows() {
-    rows.length = 0; rowByPath.clear(); sels.check.clear(); sels.vfq.clear(); cnt.review = cnt.vfq = 0;
-    vp.scrollTop = 0; rebuild();
-  }
-
-  // Les lignes d'un fichier renommé suivent son nouveau chemin (sinon « Pistes » et la sélection viseraient un fichier qui n'existe plus).
-  function followRenames(pairs) {
-    for (const { from, to } of pairs) {
-      const r = rowByPath.get(from);
-      if (!r) continue;
-      rowByPath.delete(from); rowByPath.set(to, r); r.path = to; r.hay = undefined;
-      for (const s of Object.values(sels)) if (s.delete(from)) s.add(to);
-    }
-    rebuild();
-  }
-
-  vp.addEventListener('scroll', draw, { passive: true });
-  addEventListener('resize', draw);
-  resFilter.oninput = () => { clearTimeout(ftimer); ftimer = setTimeout(() => { filt = resFilter.value.trim().toLowerCase(); vp.scrollTop = 0; rebuild(); }, 150); };
-  for (const b of table.querySelectorAll('.sortbtn')) {
-    b.onclick = () => {
-      sortDir = sortKey === b.dataset.k ? -sortDir : 1; sortKey = b.dataset.k;
-      for (const h of table.querySelectorAll('.sortbtn')) { h.closest('th').setAttribute('aria-sort', h === b ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'); if (h === b) h.dataset.dir = sortDir; else delete h.dataset.dir; }
-      rebuild();
-    };
-  }
-  function drawChips() {
-    $('chips').hidden = mode === 'vfq';
-    const n = { all: rows.length, review: cnt.review, vfq: cnt.vfq };
-    if (!$('chips').children.length) for (const [k, label] of CHIPS) { const b = el('button', { className: 'chip' }); b.dataset.f = k; b.onclick = () => { fchip = k; vp.scrollTop = 0; rebuild(); }; $('chips').append(b); }
-    for (const b of $('chips').children) { b.textContent = `${CHIPS.find(c => c[0] === b.dataset.f)[1]} (${n[b.dataset.f]})`; b.setAttribute('aria-pressed', b.dataset.f === fchip); }
-  }
-  function setMode(m) { mode = m; table.classList.toggle('compact', m === 'vfq'); vp.scrollTop = 0; rebuild(); } // en mode VFQ la colonne « Langues » doit rester visible : on masque les colonnes secondaires
-
-  // Sélection : un ensemble de chemins par écran ; les cases sont recréées au défilement, d'où un seul écouteur délégué.
-  body.addEventListener('change', e => {
-    const p = e.target.dataset.p;
-    if (p === undefined) return;
-    e.target.checked ? sel().add(p) : sel().delete(p);
-    syncAll();
-  });
-  document.addEventListener('click', e => {
-    const b = e.target.closest('[data-act]');
-    if (!b) return;
-    const all = b.dataset.act === 'all';
-    if (view === 'apply') { planBody.querySelectorAll('input:not(:disabled)').forEach(c => { c.checked = all; }); syncPlan(); return; }
-    const s = sel();
-    if (!all) s.clear();
-    else {
-      for (const r of shown) if (!r.local && (mode !== 'vfq' || s.size < MAX_BATCH)) s.add(r.path);
-      if (mode === 'vfq' && s.size >= MAX_BATCH) say($('stripMsg'), `${MAX_BATCH} fichiers au maximum par lot : relance un second lot après celui-ci.`);
-    }
-    ver++; draw(); syncAll();
-  });
-
-  // Textes et états qui dépendent des lignes, de la sélection et des tâches de fond : un seul endroit, appelé après chaque changement.
-  let anaRunning = false, batchRunning = false;
-  function syncAll() {
-    const nC = sels.check.size, nV = sels.vfq.size;
-    say($('selInfoC'), nC ? `${plural(nC, 'fichier coché', 'fichiers cochés')}.` : 'Aucun fichier coché.');
-    $('planBtn').disabled = !nC; $('planBtn').textContent = nC ? `Préparer le renommage de ${plural(nC, 'fichier', 'fichiers')}` : 'Préparer le renommage';
-    say($('selInfoL'), nV ? `${plural(nV, 'fichier sélectionné', 'fichiers sélectionnés')}.` : 'Aucun fichier sélectionné.');
-    $('stripBtn').disabled = !nV || batchRunning; $('stripBtn').textContent = nV ? `Retirer VFQ, audiodescription et autres langues de ${plural(nV, 'fichier', 'fichiers')}` : 'Retirer VFQ, audiodescription et autres langues';
-    $('navVfq').hidden = !cnt.vfq; say($('navVfq'), cnt.vfq);
-    $('navVfq').setAttribute('aria-label', plural(cnt.vfq, 'fichier à nettoyer', 'fichiers à nettoyer'));
-    const has = rows.length > 0;
-    $('checkEmpty').hidden = has; $('checkMain').hidden = !has;
-    say($('checkEmptyT'), anaRunning ? 'Analyse en cours…' : 'Aucun résultat pour l\'instant');
-    say($('checkEmptyP'), anaRunning ? 'Les fichiers apparaissent ici au fur et à mesure.' : 'Commence par scanner ton dossier à l\'étape 1 : les résultats s\'afficheront ici.');
-    $('checkEmptyBtn').hidden = anaRunning;
-    $('vfqHint').hidden = !cnt.vfq;
-    say($('vfqHintN'), cnt.vfq > 1 ? `${cnt.vfq} fichiers ont` : '1 fichier a');
-    $('langsEmpty').hidden = has; $('langsClean').hidden = !has || cnt.vfq > 0 || !!vfqUnavail || batchRunning; $('langsMain').hidden = !cnt.vfq;
-    $('scanDone').hidden = !has; say($('scanDoneT'), `✓ ${plural(rows.length, 'fichier analysé', 'fichiers analysés')}.`);
-    for (const n of document.querySelectorAll('.vfqWarn')) { n.hidden = !vfqUnavail; n.replaceChildren(el('b', { textContent: 'Détection des langues indisponible. ' }), vfqUnavail ?? ''); }
-    syncPlan(); syncLib();
-  }
-
-  // ---- Bibliothèque (étape 1) ----
-  const list = $('list');
-  let currentPath = '';
-  async function openDir(path) {
-    const r = await api('/api/library?path=' + encodeURIComponent(path));
-    if (!r.ok) { say($('libStatus'), r.status === 0 ? r.error : `Impossible de lire ce dossier : ${r.error} Vérifie que le dossier de médias est bien monté sur le serveur.`); return; }
-    const data = r.data;
-    say($('libStatus'), '');
-    currentPath = data.path;
-    const parts = data.path ? data.path.split('/') : [];
-    $('crumbs').replaceChildren(...['', ...parts].flatMap((name, i) => {
-      const target = parts.slice(0, i).join('/'), last = i === parts.length;
-      const b = el('button', { className: 'btn ghost', textContent: name || 'Bibliothèque', onclick: () => openDir(target) });
-      if (last) b.setAttribute('aria-current', 'location');
-      return i ? [el('span', { textContent: '/' }), b] : [b];
-    }));
-    list.replaceChildren(...data.entries.map(e => {
-      if (e.type === 'dir') return el('div', { className: 'row' }, el('button', { className: 'dir', textContent: e.name, onclick: () => openDir(e.path) }));
-      const cb = el('input', { type: 'checkbox' }); cb.dataset.path = e.path; cb.setAttribute('aria-label', 'Cocher ' + e.name);
-      const b = el('button', { className: 'btn ghost mini', textContent: 'Pistes' }); b.dataset.trk = e.path; b.setAttribute('aria-label', 'Voir les pistes de ' + e.name);
-      return el('div', { className: 'row sel' }, el('label', { className: 'cb' }, cb), el('span', { className: 'nm', textContent: e.name }), el('span', { className: 'size', textContent: fmtBytes(e.size ?? 0) }), b);
-    }));
-    if (!data.entries.length) list.append(el('div', { className: 'row', textContent: 'Ce dossier est vide. Ouvre un sous-dossier, ou ajoute des médias dans le dossier monté sur le serveur.' }));
-    syncLib();
-  }
-  const checkedPaths = () => [...list.querySelectorAll('input[data-path]:checked')].map(c => c.dataset.path);
-  function syncLib() {
-    const n = checkedPaths().length;
-    $('anaSel').disabled = !n || anaRunning; $('planSel').disabled = !n; $('anaDir').disabled = anaRunning;
-    $('anaSel').textContent = n ? `Analyser ${plural(n, 'fichier coché', 'fichiers cochés')}` : 'Analyser les fichiers cochés';
-  }
-  list.addEventListener('change', syncLib);
+  let batchRunning = false;
 
   // ---- Bandeau d'activité : une ligne par tâche de fond, mise à jour chaque seconde ----
   const STALE_MS = 30000; // sans progression depuis ce délai : « lente ou bloquée » (avertissement, jamais « morte »)
   const activity = $('activity'), actLive = $('actLive');
-  const ICONS = { ok: '✓', error: '✕', stopped: '■', lost: '!', stale: '' };
+  const ICONS = { ok: '✓', error: '✕', stopped: '■', lost: '!' };
   function mkTask() {
     const e = el('div');
     e.hidden = true;
@@ -724,7 +499,7 @@
     return { el: e, s: null, kind: null };
   }
   // s = {name, kind: run|ok|stopped|error|lost, label, done, total (0 = inconnu), current, elapsed (ms), t0, extra, sig (change = progression), seenAt, act}
-  const tasks = { ana: mkTask(), idx: mkTask(), strip: mkTask() };
+  const tasks = { idx: mkTask(), strip: mkTask() };
   for (const [id, t] of Object.entries(tasks)) t.el.querySelector('.x').onclick = () => setTask(id, null);
   const FINAL = ['ok', 'stopped', 'error'];
 
@@ -769,317 +544,307 @@
   }
 
   function drawTitle() {
-    const a = tasks.ana.s, i = tasks.idx.s, b = tasks.strip.s, running = x => x && x.kind === 'run';
-    drawTitle.prefix = running(a) ? (a.total ? `(${a.done}/${a.total}) ` : '(…) ') : running(b) ? `(${b.done}/${b.total}) ` : running(i) ? '(scan…) ' : '';
-    document.title = drawTitle.prefix + 'MediaForge';
+    const i = tasks.idx.s, b = tasks.strip.s, running = x => x && x.kind === 'run';
+    const prefix = running(b) ? `(${b.done}/${b.total}) ` : running(i) ? (i.total ? `(${i.done}/${i.total}) ` : '(scan…) ') : '';
+    document.title = prefix + 'MediaForge';
   }
   setInterval(() => { for (const id in tasks) drawTask(id); }, 1000);
 
-  // ---- Analyse côté serveur : le job continue onglet fermé, on ne fait que le suivre ----
-  let pollTimer = 0, polling = false, after = 0, userStarted = false, anaSeen = false;
+  // ---- Scanner : lance le scan, suit ses trois phases, résume l'index ----
+  let idxTimer = 0, idxSeen = false, wasRunning = false, idxOn = true, counts = {}, cleanCounts = { files: 0, tracks: 0, bytes: 0, unprobed: 0 };
 
-  // Instantané serveur -> état du bandeau (null = rien à montrer).
-  function anaTask(s) {
-    const base = { name: 'Analyse', done: s.done, total: s.total, current: s.current, elapsed: (s.updatedAt ?? 0) - (s.startedAt ?? 0), sig: `${s.updatedAt}|${s.done}|${s.scanning}` };
-    if (s.running) return { ...base, kind: 'run', stopping: s.stopped, total: s.scanning ? 0 : s.total, act: { label: 'Arrêter l\'analyse', disabled: s.stopped, fn: stopAna }, label: s.scanning ? 'Recherche des vidéos dans le dossier…' : s.stopped ? `Arrêt demandé : fin du fichier en cours… ${s.done} / ${s.total}` : `Analyse en cours… ${s.done} / ${s.total} fichiers` };
-    if (!anaSeen) return null;
-    if (s.startedAt == null) return { ...base, kind: 'error', label: 'Analyse interrompue : le serveur a redémarré', detail: 'Relance l\'analyse depuis l\'étape 1.' };
-    const detail = `Durée ${dur((s.finishedAt ?? s.updatedAt ?? 0) - (s.startedAt ?? 0))}`;
-    if (s.error) return { ...base, kind: 'error', label: `Analyse : ${s.error}`, detail: `${s.done} / ${s.total} fichier(s) traité(s). ${detail}` };
-    if (s.stopped) return { ...base, kind: 'stopped', label: `Analyse arrêtée (${s.done} / ${s.total})`, detail };
-    return { ...base, kind: 'ok', label: s.total ? `Analyse terminée : ${plural(s.total, 'fichier', 'fichiers')}` : 'Analyse terminée : aucune vidéo trouvée', detail };
+  // Libellé et avancement de la phase en cours (scanning : total inconnu).
+  function phaseInfo(s) {
+    if (s.phase === 'verifying') return { done: s.done, total: s.toVerify || 0, label: `Vérification des titres… ${s.done} / ${s.toVerify ?? '?'} fichiers` };
+    if (s.phase === 'probing') return { done: s.probed ?? 0, total: s.toProbe || 0, label: `Analyse des pistes audio et sous-titres… ${s.probed ?? 0} / ${s.toProbe ?? '?'} fichiers` };
+    return { done: 0, total: 0, label: `Parcours de la bibliothèque… ${s.found ?? 0} fichier(s) trouvé(s)` };
   }
-
-  async function stopAna() {
-    const r = await api('/api/analysis/stop', 'POST', {});
-    if (!r.ok) say($('libStatus'), r.error);
-    poll();
-  }
-
-  async function poll() {
-    clearTimeout(pollTimer);
-    if (polling) return; // un seul suivi à la fois
-    polling = true;
-    let s = null;
-    do {
-      const r = await api('/api/analysis?after=' + after);
-      if (!r.ok) {
-        if (r.status === 0) { say($('libStatus'), 'Connexion perdue, nouvelle tentative…'); s = { running: true }; setTask('ana', { ...(tasks.ana.s ?? { name: 'Analyse', label: '', done: 0, total: 0, elapsed: 0, sig: 'lost' }), kind: 'lost' }); }
-        else say($('libStatus'), r.error);
-        break;
-      }
-      s = r.data;
-      after = s.nextSeq;
-      vfqUnavail = s.vfqUnavailable ?? null;
-      if (s.items.length) addRows(s.items);
-      anaRunning = s.running;
-      say($('libStatus'), s.error ? `Problème : ${s.error}` : s.scanning ? 'Recherche des vidéos…' : s.running ? `Analyse ${s.done} / ${s.total}…` : s.stopped ? `Analyse arrêtée (${s.done} / ${s.total}).` : s.total ? `${plural(s.total, 'fichier analysé', 'fichiers analysés')}.` : userStarted ? 'Aucune vidéo trouvée dans ce dossier.' : '');
-      anaSeen ||= s.running || userStarted;
-      setTask('ana', anaTask(s));
-      syncAll();
-      if (!s.running) loadProviders(); // met à jour l'état des services une fois l'analyse finie
-    } while (s.items.length >= 5000); // page pleine : il en reste
-    polling = false;
-    if (s?.running) pollTimer = setTimeout(poll, 2000);
-  }
-
-  async function startAnalysis(payload) {
-    userStarted = true;
-    const r = await api('/api/analysis', 'POST', { ...payload, provider: $('provider').value });
-    if (!r.ok) { say($('libStatus'), r.error); return; }
-    after = 0; resetRows(); // on suit le job (nouveau ou déjà en cours) depuis sa première ligne
-    anaRunning = true;
-    go('check');
-    poll();
-  }
-  $('anaSel').onclick = () => startAnalysis({ paths: checkedPaths() });
-  $('anaDir').onclick = () => startAnalysis({ dir: currentPath });
-
-  // ---- Renommage (étape 3) ----
-  const planBody = $('planBody'), applyBtn = $('applyBtn'), undoBtn = $('undoBtn'), moreBtn = $('moreBtn');
-  const STATUS = { ready: ['✓', 'Prêt'], review: ['!', 'À vérifier'], unchanged: ['=', 'Déjà bien nommé'], conflict: ['✕', 'Conflit'], 'no-match': ['?', 'Sans correspondance'], error: ['✕', 'Erreur'], ignored: ['–', 'Ignoré'], duplicate: ['!', 'Doublon'] };
-  const IDX_LABELS = { to_rename: 'À renommer', no_match: 'Sans correspondance', conflict: 'Conflits', duplicate: 'Doublons', ignored: 'Ignorés' };
-  const PLAN_BATCH = 200, APPLY_BATCH = 500;
-  let lastApplied = [], lastPlan = [], indexState = null, idxOn = true, idxLoad = 0, idxNext = null, counts = {};
-
-  async function applyBatched(operations) {
-    const results = [];
-    for (let i = 0; i < operations.length; i += APPLY_BATCH) {
-      say($('renameStatus'), `Renommage (${i} / ${operations.length})…`);
-      const r = await api('/api/rename/apply', 'POST', { operations: operations.slice(i, i + APPLY_BATCH) });
-      if (!r.ok) return { results, error: r.error };
-      results.push(...r.data.results);
-    }
-    return { results, error: '' };
-  }
-
-  async function preparePlan(paths, msg, keep) {
-    const items = [];
-    let error = '';
-    for (let i = 0; i < paths.length; i += PLAN_BATCH) {
-      say(msg, `Préparation du renommage (${i} / ${paths.length})…`);
-      const r = await api('/api/rename/plan', 'POST', { files: paths.slice(i, i + PLAN_BATCH), provider: $('provider').value, ...(keep !== undefined ? { keepFolder: keep } : {}) });
-      if (!r.ok) { error = r.error; break; }
-      items.push(...r.data.items);
-    }
-    say(msg, error ? `${error} (${items.length} / ${paths.length} préparé(s))` : '');
-    if (items.length) { renderPlan(items); $('keepFolder').checked = !!keep; go('apply'); }
-  }
-  // Recalcule les lignes affichées avec/sans déplacement ; la case est remise à zéro par un nouveau plan.
-  $('keepFolder').onchange = (e) => preparePlan(indexState ? [...planBody.querySelectorAll('input[data-src]')].map(b => b.dataset.src) : lastPlan.map(it => it.source), $('renameStatus'), e.target.checked);
-  $('planBtn').onclick = () => preparePlan([...sels.check], $('prepMsg'));
-  $('planSel').onclick = () => preparePlan(checkedPaths(), $('libStatus'));
-
-  // Les lignes du plan portent des cases : pas de fenêtrage ; les listes de l'index sont paginées (200 + « Charger la suite »), un plan manuel est ajouté par tranches.
-  function renderPlan(items, state = null) {
-    indexState = state; idxNext = null; moreBtn.hidden = true; idxLoad++; // annule tout chargement en cours
-    if (!state) lastPlan = items;
-    $('dupHelp').hidden = state !== 'duplicate';
-    say($('planTitle'), state ? IDX_LABELS[state] : 'Aperçu du renommage');
-    applyBtn.hidden = state === 'ignored';
-    $('ignoreBtn').hidden = !state || state === 'ignored';
-    $('unignoreBtn').hidden = state !== 'ignored';
-    planBody.replaceChildren();
-    say($('renameStatus'), '');
-    let i = 0;
-    const slice = () => {
-      for (const end = Math.min(i + 500, items.length); i < end; i++) planBody.append(planRow(items[i]));
-      if (i < items.length) requestAnimationFrame(slice); else syncPlan();
-    };
-    slice();
-    drawSrc(); syncPlan();
-  }
-
-  function planRow(it) {
-    const tr = el('tr');
-    const renamable = it.destination && (it.status === 'ready' || it.status === 'review');
-    const c0 = td(tr, 'pad0');
-    if (renamable || indexState) {
-      const cb = el('input', { type: 'checkbox', checked: false });
-      cb.dataset.src = it.source; cb.setAttribute('aria-label', 'Cocher ' + it.source);
-      if (renamable) { cb.dataset.from = it.source; cb.dataset.to = it.destination; }
-      c0.append(el('label', { className: 'cb' }, cb));
-    }
-    td(tr, 'mono', it.source);
-    td(tr, 'mono', it.destination ?? '');
-    const [icon, word] = STATUS[it.status] ?? ['', it.status];
-    const conf = it.match ? ` · ${it.match.title}${it.match.year ? ` (${it.match.year})` : ''} ${Math.round(it.match.score * 100)} %` : '';
-    const st = td(tr, 'st', el('span', { className: 'badge' + (it.status === 'ready' || it.status === 'unchanged' ? '' : ' warn'), textContent: `${icon} ${word}` }), conf + (it.message && !it.duplicateOf?.length ? ' — ' + it.message : ''));
-    if (it.duplicateOf?.length) st.append(el('div', { className: 'mono', textContent: 'Même nouveau nom que : ' + it.duplicateOf.join(' · ') }));
-    return tr;
-  }
-
-  // Compteurs, libellés et écran vide de l'étape 3.
-  function syncPlan() {
-    const n = planBody.children.length, ticked = planBody.querySelectorAll('input:checked').length, ren = planBody.querySelectorAll('input:checked[data-to]').length;
-    $('planBox').hidden = !n; $('applyEmpty').hidden = n > 0;
-    say($('applyEmptyP'), indexState ? 'Cette liste est vide.' : 'Aucun aperçu pour le moment. À l\'étape 2, coche des fichiers puis clique sur « Préparer le renommage ».');
-    $('applyEmptyBtn').hidden = !!indexState;
-    say($('selInfoA'), ticked ? `${plural(ticked, 'ligne cochée', 'lignes cochées')}.` : '');
-    applyBtn.disabled = !ren; applyBtn.textContent = ren ? `Renommer ${plural(ren, 'fichier', 'fichiers')}` : 'Renommer';
-    undoBtn.hidden = !lastApplied.length;
-  }
-  planBody.addEventListener('change', syncPlan);
-
-  applyBtn.onclick = async () => {
-    const boxes = [...planBody.querySelectorAll('input:checked[data-to]')]; // une ligne d'index sans destination ne se renomme pas
-    if (!boxes.length) return;
-    const ex = boxes[0].dataset;
-    const ok = await ask({
-      title: `Renommer ${plural(boxes.length, 'fichier', 'fichiers')} ?`,
-      body: [`${plural(boxes.length, 'fichier sera renommé', 'fichiers seront renommés')} (et déplacé${boxes.length > 1 ? 's' : ''} si le nouveau nom est dans un autre dossier) dans ta bibliothèque.`, `Exemple : « ${ex.from} » deviendra « ${ex.to} ».`, 'Tu pourras annuler juste après avec « Annuler le dernier renommage ».'],
-      ok: `Oui, renommer ${plural(boxes.length, 'fichier', 'fichiers')}`,
-    });
-    if (!ok) return;
-    applyBtn.disabled = true;
-    const { results, error } = await applyBatched(boxes.map(b => ({ from: b.dataset.from, to: b.dataset.to })));
-    const byFrom = new Map(results.map(r => [r.from, r]));
-    for (const b of boxes) {
-      const r = byFrom.get(b.dataset.from);
-      if (!r) continue; // lot jamais envoyé après une erreur : reste coché
-      const st = b.closest('tr').lastElementChild;
-      st.replaceChildren(el('span', { className: 'badge' + (r.status === 'renamed' ? '' : ' warn'), textContent: r.status === 'renamed' ? '✓ Renommé' : r.status === 'skipped' ? '– Ignoré' : '✕ Erreur' }), r.status === 'error' ? ' ' + r.error : '');
-      b.disabled = true; b.checked = false;
-    }
-    const done = results.filter(r => r.status === 'renamed');
-    lastApplied = done.map(r => ({ from: r.to, to: r.from })).reverse();
-    followRenames(done);
-    say($('renameStatus'), `${done.length} / ${results.length} renommé(s).` + (error ? ` Interrompu : ${error}` : ''));
-    syncPlan();
-    openDir(currentPath);
-    refreshStatus();
-  };
-
-  undoBtn.onclick = async () => {
-    if (!lastApplied.length) return;
-    const ok = await ask({ title: 'Annuler le dernier renommage ?', body: [`${plural(lastApplied.length, 'fichier retrouvera', 'fichiers retrouveront')} son nom et son emplacement d'origine.`], ok: 'Oui, annuler le renommage' });
-    if (!ok) return;
-    const { results, error } = await applyBatched(lastApplied);
-    const done = new Set(results.filter(r => r.status !== 'error').map(r => r.from));
-    const left = lastApplied.filter(op => !done.has(op.from)); // en échec ou jamais envoyés
-    followRenames(results.filter(r => r.status === 'renamed'));
-    const first = results.find(r => r.status === 'error');
-    say($('renameStatus'), left.length ? `Annulation partielle : ${left.length} restant(s) — ${error || first?.error}` : 'Renommage annulé : les fichiers ont retrouvé leur nom.');
-    lastApplied = left; syncPlan();
-    openDir(currentPath);
-  };
-
-  // ---- Suivi automatique de la bibliothèque (index) ----
-  const IDX_PAGE = 200;
-  let idxTimer = 0, idxSeen = false;
 
   function idxTask(s) {
-    const verifying = s.phase === 'verifying';
-    const base = { name: 'Scan', done: 0, total: 0, current: null, elapsed: (s.updatedAt ?? 0) - (s.startedAt ?? 0), sig: `${s.phase}|${s.found}|${s.toVerify}|${s.done}|${s.updatedAt}` };
-    if (s.running) return { ...base, kind: 'run', ...(verifying && s.toVerify ? { done: s.done, total: s.toVerify } : {}), label: verifying ? `Vérification des titres… ${s.done} / ${s.toVerify ?? '?'} fichiers` : `Scan de la bibliothèque… ${s.found ?? 0} fichier(s) trouvé(s)` };
+    const ph = phaseInfo(s);
+    const base = { name: 'Scan', done: 0, total: 0, current: null, elapsed: (s.updatedAt ?? 0) - (s.startedAt ?? 0), sig: `${s.phase}|${s.found}|${s.toVerify}|${s.done}|${s.toProbe}|${s.probed}|${s.updatedAt}` };
+    if (s.running) return { ...base, kind: 'run', done: ph.done, total: ph.total, label: ph.label };
     if (!idxSeen) return null;
     if (s.startedAt == null) return { ...base, kind: 'error', label: 'Scan interrompu : le serveur a redémarré', detail: 'Relance le scan.' };
     const detail = `Durée ${dur((s.lastRunAt ?? 0) - (s.startedAt ?? 0))}`;
-    return s.lastError ? { ...base, kind: 'error', label: `Scan : ${s.lastError}`, detail } : { ...base, kind: 'ok', label: `Scan terminé : ${plural(s.found, 'fichier trouvé', 'fichiers trouvés')}, ${s.done} vérifié(s)`, detail };
+    return s.lastError ? { ...base, kind: 'error', label: `Scan : ${s.lastError}`, detail } : { ...base, kind: 'ok', label: `Scan terminé : ${plural(s.found, 'fichier trouvé', 'fichiers trouvés')}, ${s.done} vérifié(s), ${s.probed ?? 0} analysé(s)`, detail };
+  }
+
+  // Cartes de résumé ; celles qui ont un onglet sont des liens vers la liste correspondante.
+  function drawStats(s) {
+    const c = counts, cl = cleanCounts;
+    const cards = [
+      ['Déjà bien nommés (OK)', c.ok ?? 0, null],
+      ['À renommer', c.to_rename ?? 0, ['rename', 'to_rename']],
+      ['À nettoyer', cl.files, ['clean', null], `${plural(cl.tracks, 'piste', 'pistes')} · ${fmtBytes(cl.bytes)}`],
+      ['Sans correspondance', c.no_match ?? 0, ['rename', 'no_match']],
+      ['Conflits', c.conflict ?? 0, ['rename', 'conflict']],
+      ['Doublons', c.duplicate ?? 0, ['rename', 'duplicate']],
+      ['Ignorés', c.ignored ?? 0, ['rename', 'ignored']],
+    ];
+    $('stats').replaceChildren(...cards.map(([label, n, link, sub]) => {
+      const inner = [el('b', { textContent: n }), label, ...(sub ? [el('small', { textContent: sub })] : [])];
+      if (!link) return el('div', { className: 'stat' }, ...inner);
+      const a = el('a', { className: 'stat', href: '#' + link[0] }, ...inner);
+      if (link[1]) a.dataset.state = link[1];
+      return a;
+    }));
+    say($('statsNote'), [`En attente de vérification : ${c.pending ?? 0}`, s.tooRecent ? `trop récents (téléchargement en cours ?) : ${s.tooRecent}` : '', cl.unprobed ? `${plural(cl.unprobed, 'fichier pas encore analysé', 'fichiers pas encore analysés')} pour le nettoyage` : ''].filter(Boolean).join(' · ') + '.');
   }
 
   async function refreshStatus() {
     clearTimeout(idxTimer);
     const r = await api('/api/index/status');
     if (r.status === 0) {
-      say($('idxMsg'), r.error);
+      say($('scanLine'), r.error);
       if (tasks.idx.s) { setTask('idx', { ...tasks.idx.s, kind: 'lost' }); idxTimer = setTimeout(refreshStatus, 3000); }
       return;
     }
     idxOn = r.status !== 503;
-    $('srcBox').hidden = !idxOn;
-    if (!idxOn || !r.ok) { if (r.status !== 503) say($('idxMsg'), r.error); return; }
+    $('noIdx').hidden = idxOn;
+    $('scanBtn').disabled = !idxOn;
+    if (!idxOn || !r.ok) { if (idxOn) say($('scanLine'), r.error); return; }
     const s = r.data;
     counts = s.counts ?? {};
-    $('idxScan').disabled = s.running;
+    cleanCounts = s.clean ?? cleanCounts;
     idxSeen ||= s.running;
     setTask('idx', idxTask(s));
-    const side = [`Déjà bien nommés : ${counts.ok ?? 0}`, `En attente de vérification : ${counts.pending ?? 0}`, s.tooRecent ? `Trop récents (téléchargement en cours ?) : ${s.tooRecent}` : ''].filter(Boolean).join(' · ');
-    say($('idxMsg'), `${s.running ? 'Scan en cours… ' : ''}Dernier scan : ${s.lastRunAt ? when(s.lastRunAt) : 'jamais'}${s.lastError ? ' — erreur : ' + s.lastError : ''}. ${side}.`);
-    drawSrc();
-    if (s.running) idxTimer = setTimeout(refreshStatus, 2000); // réarmé seulement pendant un scan
+    $('scanBtn').disabled = s.running;
+    const ph = phaseInfo(s);
+    $('scanProg').hidden = !s.running;
+    const pb = $('scanPb'), pct = ph.total ? Math.min(100, ph.done / ph.total * 100) : null;
+    pb.classList.toggle('ind', pct === null);
+    if (pct === null) pb.removeAttribute('aria-valuenow'); else pb.setAttribute('aria-valuenow', Math.round(pct));
+    pb.firstElementChild.style.width = pct === null ? '' : pct + '%';
+    say($('scanLine'), s.running ? ph.label : s.lastError ? `Le dernier scan a signalé un problème : ${s.lastError}` : s.lastRunAt ? '✓ Scan terminé.' : "Aucun scan pour l'instant : lance-en un pour remplir la bibliothèque.");
+    say($('scanLast'), `Dernier scan : ${s.lastRunAt ? when(s.lastRunAt) : 'jamais'}.`);
+    drawStats(s);
+    $('navClean').hidden = !cleanCounts.files; say($('navClean'), cleanCounts.files);
+    $('navClean').setAttribute('aria-label', plural(cleanCounts.files, 'fichier à nettoyer', 'fichiers à nettoyer'));
+    $('navRename').hidden = !counts.to_rename; say($('navRename'), counts.to_rename ?? 0);
+    $('navRename').setAttribute('aria-label', plural(counts.to_rename ?? 0, 'fichier à renommer', 'fichiers à renommer'));
+    syncClean();
+    if (s.running) idxTimer = setTimeout(refreshStatus, 1500); // réarmé seulement pendant un scan
+    else if (wasRunning) { cleanLoaded = false; if (view === 'clean') loadClean(true); if (view === 'rename' && indexState) loadIndex(indexState); loadErrors('strip'); loadErrors('rename'); }
+    wasRunning = s.running;
   }
 
-  // Choix de la liste à afficher : l'aperçu préparé à l'étape 2, ou une liste du suivi automatique.
-  function drawSrc() {
-    const items = [['', 'Mon aperçu', null], ...Object.entries(IDX_LABELS).filter(([k]) => k !== 'duplicate' || counts.duplicate !== undefined).map(([k, l]) => [k, l, counts[k] ?? 0])];
-    $('srcChips').replaceChildren(...items.map(([k, label, n]) => {
-      const b = el('button', { className: 'chip', textContent: n === null ? label : `${label} (${n})`, onclick: () => (k ? loadIndex(k) : renderPlan(lastPlan)) });
-      b.setAttribute('aria-pressed', (k || null) === indexState);
-      return b;
-    }));
-  }
-
-  $('idxScan').onclick = async () => {
-    $('idxScan').disabled = true;
+  $('scanBtn').onclick = async () => {
+    $('scanBtn').disabled = true;
     idxSeen = true; // un scan très court peut finir avant le premier relevé
     const r = await api('/api/index/scan', 'POST', {});
-    if (!r.ok) { say($('idxMsg'), r.error); $('idxScan').disabled = false; return; }
+    if (!r.ok) { say($('scanLine'), r.error); $('scanBtn').disabled = false; return; }
+    wasRunning = true;
     refreshStatus();
   };
 
-  async function idxPage(state, cursor) {
-    const r = await api(`/api/index/items?state=${state}&limit=${IDX_PAGE}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''));
-    return r.ok ? { items: r.data.items, next: r.data.next ?? null, error: '' } : { items: [], next: cursor, error: r.error };
+  // ---- Parcourir un dossier ----
+  const list = $('list');
+  let currentPath = '';
+  async function openDir(path) {
+    const r = await api('/api/library?path=' + encodeURIComponent(path));
+    if (!r.ok) { say($('libStatus'), r.status === 0 ? r.error : `Impossible de lire ce dossier : ${r.error} Vérifie que le dossier de médias est bien monté sur le serveur.`); return; }
+    const data = r.data;
+    say($('libStatus'), '');
+    currentPath = data.path;
+    const parts = data.path ? data.path.split('/') : [];
+    $('crumbs').replaceChildren(...['', ...parts].flatMap((name, i) => {
+      const target = parts.slice(0, i).join('/'), last = i === parts.length;
+      const b = el('button', { className: 'btn ghost', textContent: name || 'Bibliothèque', onclick: () => openDir(target) });
+      if (last) b.setAttribute('aria-current', 'location');
+      return i ? [el('span', { textContent: '/' }), b] : [b];
+    }));
+    list.replaceChildren(...data.entries.map(e => {
+      if (e.type === 'dir') return el('div', { className: 'row' }, el('button', { className: 'dir', textContent: e.name, onclick: () => openDir(e.path) }));
+      const cb = el('input', { type: 'checkbox' }); cb.dataset.path = e.path; cb.setAttribute('aria-label', 'Cocher ' + e.name);
+      const b = el('button', { className: 'btn ghost mini', textContent: 'Pistes' }); b.dataset.trk = e.path; b.setAttribute('aria-label', 'Voir les pistes de ' + e.name);
+      return el('div', { className: 'row sel' }, el('label', { className: 'cb' }, cb), el('span', { className: 'nm', textContent: e.name }), el('span', { className: 'size', textContent: fmtBytes(e.size ?? 0) }), b);
+    }));
+    if (!data.entries.length) list.append(el('div', { className: 'row', textContent: 'Ce dossier est vide. Ouvre un sous-dossier, ou ajoute des médias dans le dossier monté sur le serveur.' }));
+    syncLib();
   }
-  const loadedNote = () => say($('renameStatus'), `${planBody.children.length} chargé(s)` + (idxNext ? ', d\'autres sont disponibles' : '') + '.');
-
-  async function loadIndex(state) {
-    const token = ++idxLoad; // un clic plus récent remplace ce chargement
-    say($('renameStatus'), `Chargement : ${IDX_LABELS[state]}…`);
-    const { items, next, error } = await idxPage(state, null);
-    if (token !== idxLoad) return;
-    renderPlan(items, state);
-    idxNext = next; moreBtn.hidden = !next;
-    loadedNote();
-    if (error) say($('renameStatus'), error);
+  const checkedPaths = () => [...list.querySelectorAll('input[data-path]:checked')].map(c => c.dataset.path);
+  function syncLib() {
+    const n = checkedPaths().length;
+    $('planSel').disabled = !n;
+    $('planSel').textContent = n ? `Préparer le renommage de ${plural(n, 'fichier coché', 'fichiers cochés')}` : 'Préparer le renommage des fichiers cochés';
   }
+  list.addEventListener('change', syncLib);
+  $('planSel').onclick = () => preparePlan(checkedPaths(), $('libStatus'));
 
-  moreBtn.onclick = async () => {
-    const token = idxLoad;
-    moreBtn.disabled = true;
-    const { items, next, error } = await idxPage(indexState, idxNext);
-    moreBtn.disabled = false;
-    if (token !== idxLoad) return; // une autre liste a été ouverte entre-temps
-    for (const it of items) planBody.append(planRow(it));
-    idxNext = next; moreBtn.hidden = !next;
-    loadedNote(); syncPlan();
-    if (error) $('renameStatus').textContent += ` — ${error}`;
-  };
-
-  // Lots de 500 (maximum de l'API : 1000) ; renvoie les chemins faits et l'erreur éventuelle.
-  async function markSelection(url, btn, ask_) {
-    const boxes = [...planBody.querySelectorAll('input:checked')];
-    if (!boxes.length) { say($('renameStatus'), 'Rien de coché.'); return; }
-    if (boxes.length > 50 && !(await ask({ title: `${ask_} ${plural(boxes.length, 'fichier', 'fichiers')} ?`, body: ['Cela ne modifie aucun fichier : seule la liste de suivi change.'], ok: 'Oui, continuer' }))) return;
-    btn.disabled = true;
-    const paths = boxes.map(b => b.dataset.src), done = new Set();
-    let error = '';
-    for (let i = 0; i < paths.length; i += 500) {
-      say($('renameStatus'), `Mise à jour (${i} / ${paths.length})…`);
-      const r = await api(url, 'POST', { paths: paths.slice(i, i + 500) });
-      if (!r.ok) { error = r.error; break; }
-      paths.slice(i, i + 500).forEach(p => done.add(p));
-    }
-    for (const b of boxes) if (done.has(b.dataset.src)) b.closest('tr').remove();
-    say($('renameStatus'), `${done.size} / ${boxes.length} mis à jour.` + (error ? ` Interrompu : ${error}` : ''));
-    btn.disabled = false;
-    syncPlan(); refreshStatus();
-  };
-  $('ignoreBtn').onclick = () => markSelection('/api/index/ignore', $('ignoreBtn'), 'Ne plus proposer');
-  $('unignoreBtn').onclick = () => markSelection('/api/index/unignore', $('unignoreBtn'), 'Proposer à nouveau');
-
-  // ---- Fichiers glissés : restent côté navigateur (seul le nom part au serveur), même forme de ligne que les résultats serveur ----
-  async function addFile(f) {
+  // ---- Fichiers glissés : restent côté navigateur (seul le nom part au serveur) ----
+  async function testName(f) {
     const r = await api('/api/match', 'POST', { filename: f.name, provider: $('provider').value });
-    addRows([{ path: f.name, mtimeMs: f.lastModified, parsed: r.data.parsed ?? null, provider: r.data.provider ?? null, matches: r.data.matches ?? [], episodes: r.data.episodes ?? [], error: r.ok ? null : r.error, local: true }]);
+    const m = r.data.matches?.[0], ep = r.data.episodes?.[0];
+    const text = r.ok ? (m ? `${m.score >= 0.6 ? '✓ Trouvé' : '! À vérifier'} : ${m.title}${m.year ? ` (${m.year})` : ''}${ep?.title ? ` — ${ep.title}` : ''}` : `? Introuvable${r.data.parsed?.title ? ` (titre lu : ${r.data.parsed.title})` : ''}`) : `✕ Erreur : ${r.error}`;
+    $('dropRes').append(el('li', {}, el('span', { className: 'mono', textContent: f.name }), el('br'), text));
   }
-  async function addFiles(files) { for (const f of files) await addFile(f); if (files.length) go('check'); }
+  async function testNames(files) { for (const f of files) await testName(f); }
   const drop = $('drop');
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); addFiles([...e.dataTransfer.files]); });
-  $('pick').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); testNames([...e.dataTransfer.files]); });
+  $('pick').onchange = e => { testNames([...e.target.files]); e.target.value = ''; };
+
+  // ---- Échecs mémorisés par le serveur (strip / rename), survivent au redémarrage ----
+  const ERR = { strip: { box: $('errStrip'), retry: () => retryStrip() }, rename: { box: $('errRename'), retry: () => retryRename() } };
+  const errPaths = { strip: [], rename: [] };
+
+  async function loadErrors(kind) {
+    const r = await api('/api/index/errors?kind=' + kind);
+    const { box, retry } = ERR[kind], items = r.ok ? r.data.items : [];
+    errPaths[kind] = r.ok ? r.data.paths : [];
+    box.hidden = !items.length;
+    if (!items.length) return;
+    const what = kind === 'strip' ? 'nettoyage' : 'renommage';
+    const retryBtn = el('button', { className: 'btn', textContent: 'Réessayer les échecs', onclick: retry });
+    const closeBtn = el('button', { className: 'btn', textContent: 'Fermer', onclick: async () => { await api('/api/index/errors/dismiss?kind=' + kind, 'POST'); loadErrors(kind); refreshStatus(); } });
+    box.replaceChildren(
+      el('h3', { textContent: `${plural(items.length, 'fichier en échec', 'fichiers en échec')} au dernier ${what}` }),
+      el('p', { className: 'muted', textContent: 'Les autres fichiers ont été traités normalement : un échec ne bloque jamais la suite.' }),
+      el('ul', {}, ...items.map(i => el('li', {}, el('span', { className: 'mono', textContent: i.path }), el('br'), `${i.message} (${when(i.at)})`))),
+      el('div', { className: 'actions' }, retryBtn, closeBtn),
+    );
+  }
+
+  // ---- Nettoyer ----
+  const cleanBody = $('cleanBody'), cleanSel = new Set();
+  let cleanLoaded = false, cleanNext = null, cleanTok = 0, cleanShown = 0;
+  const CLEAN_PAGE = 200, MAX_BATCH = 1000;
+
+  async function loadClean(reset) {
+    const tok = ++cleanTok;
+    if (reset) { cleanSel.clear(); cleanBody.replaceChildren(); cleanNext = null; cleanShown = 0; }
+    const r = await api(`/api/index/clean?limit=${CLEAN_PAGE}` + (!reset && cleanNext ? '&cursor=' + encodeURIComponent(cleanNext) : ''));
+    if (tok !== cleanTok) return;
+    if (!r.ok) { if (r.status !== 503) say($('stripMsg'), r.error); return; }
+    cleanLoaded = true;
+    cleanCounts = r.data.counts;
+    cleanNext = r.data.next;
+    for (const it of r.data.items) cleanBody.append(cleanRow(it));
+    cleanShown += r.data.items.length;
+    $('cleanMore').hidden = !cleanNext;
+    syncClean();
+  }
+
+  function cleanRow(it) {
+    const tr = el('tr');
+    const cb = el('input', { type: 'checkbox', checked: cleanSel.has(it.path) }); cb.dataset.p = it.path; cb.setAttribute('aria-label', 'Cocher ' + it.path);
+    td(tr, 'pad0', el('label', { className: 'cb' }, cb));
+    td(tr, 'mono', it.path);
+    td(tr, 'num', String(it.tracks));
+    td(tr, 'num', fmtBytes(it.size));
+    const b = el('button', { className: 'btn ghost mini', textContent: 'Pistes' }); b.dataset.trk = it.path; b.setAttribute('aria-label', 'Voir les pistes de ' + it.path);
+    td(tr, '', b);
+    return tr;
+  }
+
+  cleanBody.addEventListener('change', e => { const p = e.target.dataset.p; if (p === undefined) return; e.target.checked ? cleanSel.add(p) : cleanSel.delete(p); syncClean(); });
+  $('cleanMore').onclick = () => loadClean(false);
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const all = b.dataset.act === 'all';
+    if (view === 'rename') { planBody.querySelectorAll('input:not(:disabled)').forEach(c => { c.checked = all; }); syncPlan(); return; }
+    for (const c of cleanBody.querySelectorAll('input')) { c.checked = all; all ? cleanSel.add(c.dataset.p) : cleanSel.delete(c.dataset.p); }
+    syncClean();
+  });
+
+  function syncClean() {
+    const n = cleanSel.size, c = cleanCounts;
+    $('cleanEmpty').hidden = c.files > 0 || !cleanLoaded; $('cleanMain').hidden = !c.files;
+    say($('cleanEmptyT'), '✓ Aucun fichier à nettoyer');
+    say($('cleanEmptyP'), c.unprobed ? `Tous les fichiers déjà analysés sont propres. ${plural(c.unprobed, 'fichier reste', 'fichiers restent')} à analyser : lance un scan.` : 'Tous les fichiers analysés sont déjà propres.');
+    $('cleanUnprobed').hidden = !c.unprobed;
+    say($('cleanUnprobed'), `${plural(c.unprobed, 'fichier pas encore analysé', 'fichiers pas encore analysés')} : lance un scan pour les analyser et les ajouter ici si besoin.`);
+    say($('cleanSum'), `${plural(c.files, 'fichier à nettoyer', 'fichiers à nettoyer')} · ${plural(c.tracks, 'piste à retirer', 'pistes à retirer')} · ${fmtBytes(c.bytes)} au total.${cleanNext ? ` ${cleanShown} affichés : « Charger la suite » pour voir les autres.` : ''}`);
+    say($('selInfoC'), n ? `${plural(n, 'fichier coché', 'fichiers cochés')}.` : 'Aucun fichier coché : « Nettoyer » traitera tous les fichiers de la liste.');
+    $('stripBtn').disabled = !c.files || batchRunning;
+    $('stripBtn').textContent = n ? `Nettoyer ${plural(n, 'fichier coché', 'fichiers cochés')}` : `Nettoyer ${plural(c.files, 'fichier', 'fichiers')}`;
+  }
+
+  // Confirmation en clair puis lancement du lot ; `body` = { paths } ou { fromIndex: true }.
+  async function startStrip(body, n, tracks) {
+    const ok = await ask({
+      title: `Nettoyer ${n} ?`,
+      body: [`${tracks ? `${plural(tracks, 'piste sera retirée', 'pistes seront retirées')} de ${n}` : `Des pistes seront retirées de ${n}`} : l'audio VFQ, les sous-titres VFQ, les pistes d'audiodescription (quelle que soit leur langue) et les pistes audio ou sous-titres dans une autre langue que la version originale et le français. Tout le reste est conservé : VFF, version originale, image.`, "Le fichier d'origine est remplacé, sans sauvegarde : il sera impossible de revenir en arrière.", "Les fichiers sont traités un par un. Si l'un d'eux échoue, il est signalé et les suivants sont quand même traités. Tu peux arrêter à tout moment : le fichier en cours est terminé, les suivants ne sont pas touchés."],
+      ok: `Oui, nettoyer ${n}`, danger: true,
+    });
+    if (!ok) return;
+    say($('stripMsg'), '');
+    const r = await api('/api/media/strip-quebec/batch', 'POST', body);
+    if (r.ok && r.data.started === false) { say($('stripMsg'), 'Rien à nettoyer.'); return; }
+    if (!r.ok && r.status !== 409) { say($('stripMsg'), r.error); return; }
+    if (r.status === 409) say($('stripMsg'), 'Un nettoyage est déjà en cours : voici son avancement.');
+    batchSeen = false; batchClosed = false; batchSig = '';
+    batchPoll();
+  }
+
+  $('stripBtn').onclick = () => {
+    const paths = [...cleanSel];
+    if (paths.length > MAX_BATCH) { say($('stripMsg'), `${MAX_BATCH} fichiers au maximum par sélection : décoche-en quelques-uns, ou décoche tout pour nettoyer toute la liste.`); return; }
+    if (paths.length) startStrip({ paths }, plural(paths.length, 'fichier coché', 'fichiers cochés'));
+    else if (cleanCounts.files) startStrip({ fromIndex: true }, plural(cleanCounts.files, 'fichier', 'fichiers'), cleanCounts.tracks);
+  };
+
+  function retryStrip() {
+    const paths = errPaths.strip.slice(0, MAX_BATCH);
+    if (paths.length) startStrip({ paths }, plural(paths.length, 'fichier en échec', 'fichiers en échec'));
+  }
+
+  // Suivi du lot de retrait : le serveur continue onglet fermé, on ne fait que le lire.
+  const BSTAT = { pending: '… En attente', running: '↻ En cours', ok: '✓ Retiré', skipped: '– Rien à retirer', error: '✕ Erreur' };
+  const ORDER = { error: 0, skipped: 1, running: 2, pending: 3, ok: 4 };
+  let batchTimer = 0, batchSeen = false, batchClosed = false, batchSig = '', batchT0 = 0;
+
+  async function batchPoll() {
+    clearTimeout(batchTimer);
+    const r = await api('/api/media/strip-quebec/batch');
+    if (r.status === 0) { if (tasks.strip.s) setTask('strip', { ...tasks.strip.s, kind: 'lost' }); batchTimer = setTimeout(batchPoll, 3000); return; }
+    if (!r.ok) { say($('stripMsg'), r.error); return; }
+    const s = r.data, running = s.state === 'running';
+    if (running && !batchSeen) { batchSeen = true; batchClosed = false; batchT0 = Date.now(); }
+    const finished = batchRunning && !running;
+    batchRunning = running;
+    drawBatch(s);
+    setTask('strip', batchTask(s));
+    syncClean();
+    if (running) batchTimer = setTimeout(batchPoll, 1000);
+    else if (finished) { loadClean(true); loadErrors('strip'); refreshStatus(); } // les fichiers nettoyés quittent la liste, les échecs apparaissent
+  }
+
+  function batchTask(s) {
+    if (s.state === 'idle' || !batchSeen) return null;
+    const base = { name: 'Nettoyage', done: s.done, total: s.total, current: s.current, elapsed: Date.now() - batchT0, extra: `Place gagnée : ${fmtBytes(s.bytesSaved)}`, staleMs: 180000, slow: 'Le fichier en cours est long à traiter (normal pour un gros fichier). Le nettoyage continue.', sig: `${s.done}|${s.current}|${s.cancelRequested}` };
+    if (s.state === 'running') return { ...base, kind: 'run', t0: batchT0, stopping: s.cancelRequested, act: { label: 'Arrêter', disabled: s.cancelRequested, fn: stopBatch }, label: s.cancelRequested ? `Arrêt après le fichier en cours… ${s.done} / ${s.total}` : `Nettoyage en cours… ${s.done} / ${s.total} fichiers` };
+    const detail = `Place gagnée : ${fmtBytes(s.bytesSaved)}`;
+    if (s.state === 'cancelled') return { ...base, kind: 'stopped', label: `Nettoyage arrêté : ${s.done} / ${s.total} fichiers traités`, detail };
+    return { ...base, kind: s.failed ? 'error' : 'ok', label: s.failed ? `Nettoyage terminé avec ${plural(s.failed, 'erreur', 'erreurs')}` : 'Nettoyage terminé', detail };
+  }
+
+  function drawBatch(s) {
+    const show = s.state !== 'idle' && !(batchClosed && s.state !== 'running');
+    $('batch').hidden = !show;
+    if (!show) return;
+    const run = s.state === 'running', ok = s.items.filter(i => i.status === 'ok').length, skipped = s.items.filter(i => i.status === 'skipped').length;
+    say($('batchT'), run ? (s.cancelRequested ? 'Arrêt après le fichier en cours…' : 'Nettoyage en cours') : s.state === 'cancelled' ? 'Nettoyage arrêté' : 'Nettoyage terminé');
+    const pb = $('batchPb'), pct = s.total ? s.done / s.total * 100 : 0;
+    pb.setAttribute('aria-valuenow', Math.round(pct)); pb.firstElementChild.style.width = pct + '%';
+    pb.hidden = !run;
+    say($('batchMeta'), (run ? `${s.done} / ${s.total} fichiers${s.current ? ' · en cours : ' + s.current : ''}. ` : `${plural(ok, 'fichier nettoyé', 'fichiers nettoyés')}, ${plural(skipped, 'sans rien à retirer', 'sans rien à retirer')}, ${plural(s.failed, 'erreur', 'erreurs')}. `) + `Place gagnée : ${fmtBytes(s.bytesSaved)}.`);
+    const stop = $('batchStop');
+    stop.hidden = !run; stop.disabled = s.cancelRequested; stop.textContent = s.cancelRequested ? 'Arrêt après le fichier en cours…' : 'Arrêter après le fichier en cours';
+    $('batchClose').hidden = run;
+    const sig = `${s.state}|${s.done}|${s.current}`; // la liste (jusqu'à des milliers de lignes) n'est reconstruite que si quelque chose a changé
+    if (sig === batchSig) return;
+    batchSig = sig;
+    $('batchList').replaceChildren(...[...s.items].sort((a, b) => ORDER[a.status] - ORDER[b.status]).map(i => el('li', {}, `${i.status === 'pending' && s.state !== 'running' ? '– Non traité' : BSTAT[i.status]} · ${i.path}` + (i.status === 'ok' ? ` (${fmtBytes(i.bytesBefore - i.bytesAfter)} gagnés)` : i.error ? ` — ${i.error}` : ''), ...(i.note ? [el('div', { className: 'muted', textContent: i.note })] : []))));
+  }
+
+  async function stopBatch() { await api('/api/media/strip-quebec/batch/cancel', 'POST', {}); batchPoll(); }
+  $('batchStop').onclick = stopBatch;
+  $('batchClose').onclick = () => { batchClosed = true; $('batch').hidden = true; };
 
   // ---- Pistes d'un fichier : détail, simulation, puis retrait avec confirmation dans la même fenêtre ----
   const trkDlg = $('trkDlg'), trkBody = $('trkBody'), trkStrip = $('trkStrip');
@@ -1143,7 +908,7 @@
     say($('trkMsg'), 'Réécriture en cours, ne ferme pas la page…');
     const run = await api('/api/media/strip-quebec', 'POST', { path });
     if (run.error) { if (tok === trkTok) { trkStrip.disabled = false; say($('trkMsg'), run.error); } return; }
-    markStripped([path]); // le fichier a changé même si la fenêtre a été fermée entre-temps
+    cleanLoaded = false; if (view === 'clean') loadClean(true); refreshStatus(); // le fichier a changé même si la fenêtre a été fermée entre-temps
     if (tok !== trkTok) return;
     drawPlan(run.data);
     trkPlanned = false; trkStrip.textContent = STRIP_LABEL;
@@ -1152,94 +917,226 @@
     trkStrip.hidden = true;
   };
 
-  // Passe localement les lignes à « sans VFQ » après un retrait réussi (GET /api/analysis?after=N ne renvoie pas les anciennes lignes modifiées).
-  function markStripped(paths) {
-    let changed = false;
-    for (const p of paths) {
-      const r = rowByPath.get(p);
-      if (r?.vfq) { r.vfq = false; r.vfqTracks = 0; changed = true; }
-      sels.vfq.delete(p);
+  // ---- Renommer / Déplacer ----
+  const planBody = $('planBody'), applyBtn = $('applyBtn'), undoBtn = $('undoBtn'), moreBtn = $('moreBtn');
+  const STATUS = { ready: ['✓', 'Prêt'], review: ['!', 'À vérifier'], unchanged: ['=', 'Déjà bien nommé'], conflict: ['✕', 'Conflit'], 'no-match': ['?', 'Sans correspondance'], error: ['✕', 'Erreur'], ignored: ['–', 'Ignoré'], duplicate: ['✕', 'Même destination'] };
+  const IDX_LABELS = { to_rename: 'À renommer', no_match: 'Sans correspondance', conflict: 'Conflits', duplicate: 'Doublons', ignored: 'Ignorés' };
+  const PLAN_BATCH = 200, APPLY_BATCH = 1000, IDX_PAGE = 200; // 1000 = maximum de l'API : un seul appel remplace les échecs mémorisés
+  let lastApplied = [], lastPlan = [], indexState = null, idxLoad = 0, idxNext = null;
+
+  async function applyBatched(operations) {
+    const results = [];
+    for (let i = 0; i < operations.length; i += APPLY_BATCH) {
+      say($('renameStatus'), `Renommage (${i} / ${operations.length})…`);
+      const r = await api('/api/rename/apply', 'POST', { operations: operations.slice(i, i + APPLY_BATCH) });
+      if (!r.ok) return { results, error: r.error };
+      results.push(...r.data.results);
     }
-    if (changed) { recount(); rebuild(); }
+    return { results, error: '' };
   }
 
-  // ---- Retrait de la VFQ en lot ----
-  const BSTAT = { pending: '… En attente', running: '↻ En cours', ok: '✓ Retiré', skipped: '– Ignoré', error: '✕ Erreur' };
-  const ORDER = { error: 0, skipped: 1, running: 2, pending: 3, ok: 4 };
-  let batchTimer = 0, batchSeen = false, batchClosed = false, batchSig = '', batchT0 = 0;
+  async function preparePlan(paths, msg, keep) {
+    const items = [];
+    let error = '';
+    for (let i = 0; i < paths.length; i += PLAN_BATCH) {
+      say(msg, `Préparation du renommage (${i} / ${paths.length})…`);
+      const r = await api('/api/rename/plan', 'POST', { files: paths.slice(i, i + PLAN_BATCH), provider: $('provider').value, ...(keep !== undefined ? { keepFolder: keep } : {}) });
+      if (!r.ok) { error = r.error; break; }
+      items.push(...r.data.items);
+    }
+    say(msg, error ? `${error} (${items.length} / ${paths.length} préparé(s))` : '');
+    if (items.length) { renameInit = true; renderPlan(items); $('keepFolder').checked = !!keep; if (view !== 'rename') go('rename'); }
+  }
+  // Recalcule les lignes affichées avec/sans déplacement ; la case est remise à zéro par un nouveau plan.
+  $('keepFolder').onchange = e => preparePlan(indexState ? [...planBody.querySelectorAll('input[data-src]')].map(b => b.dataset.src) : lastPlan.map(it => it.source), $('renameStatus'), e.target.checked);
 
-  async function batchPoll() {
-    clearTimeout(batchTimer);
-    const r = await api('/api/media/strip-quebec/batch');
-    if (r.status === 0) { if (tasks.strip.s) setTask('strip', { ...tasks.strip.s, kind: 'lost' }); batchTimer = setTimeout(batchPoll, 3000); return; }
-    if (!r.ok) { say($('stripMsg'), r.error); return; }
-    const s = r.data, running = s.state === 'running';
-    if (running && !batchSeen) { batchSeen = true; batchClosed = false; batchT0 = Date.now(); }
-    batchRunning = running;
-    markStripped(s.items.filter(i => i.status === 'ok').map(i => i.path));
-    drawBatch(s);
-    setTask('strip', batchTask(s));
-    syncAll();
-    if (running) batchTimer = setTimeout(batchPoll, 1000);
+  // Destinations partagées par au moins deux lignes du lot affiché (casse ignorée, comme le serveur). Map destination -> sources.
+  // shortcut: ne voit que les lignes chargées (une page de l'index à la fois) ; le serveur marque de toute façon les doublons de tout l'index.
+  function clashes(items) {
+    const m = new Map();
+    for (const it of items) if (it.destination && it.status !== 'duplicate') { const k = it.destination.toLowerCase(); m.set(k, [...(m.get(k) ?? []), it.source]); }
+    for (const [k, v] of m) if (v.length < 2) m.delete(k);
+    return m;
   }
 
-  function batchTask(s) {
-    if (s.state === 'idle' || !batchSeen) return null;
-    const base = { name: 'Retrait VFQ et audiodescription', done: s.done, total: s.total, current: s.current, elapsed: Date.now() - batchT0, extra: `Place gagnée : ${fmtBytes(s.bytesSaved)}`, staleMs: 180000, slow: 'Le fichier en cours est long à traiter (normal pour un gros fichier). Le retrait continue.', sig: `${s.done}|${s.current}|${s.cancelRequested}` };
-    if (s.state === 'running') return { ...base, kind: 'run', t0: batchT0, stopping: s.cancelRequested, act: { label: 'Arrêter', disabled: s.cancelRequested, fn: stopBatch }, label: s.cancelRequested ? `Arrêt après le fichier en cours… ${s.done} / ${s.total}` : `Retrait VFQ et audiodescription… ${s.done} / ${s.total} fichiers` };
-    const detail = `Place gagnée : ${fmtBytes(s.bytesSaved)}`;
-    if (s.state === 'cancelled') return { ...base, kind: 'stopped', label: `Retrait arrêté : ${s.done} / ${s.total} fichiers traités`, detail };
-    return { ...base, kind: s.failed ? 'error' : 'ok', label: s.failed ? `Retrait terminé avec ${plural(s.failed, 'erreur', 'erreurs')}` : 'Retrait terminé', detail };
+  // Les lignes du plan portent des cases : pas de fenêtrage ; les listes de l'index sont paginées (200 + « Charger la suite »).
+  function renderPlan(items, state = null) {
+    indexState = state; idxNext = null; moreBtn.hidden = true; idxLoad++; // annule tout chargement en cours
+    if (!state) lastPlan = items;
+    const clash = clashes(items);
+    $('dupHelp').hidden = state !== 'duplicate' && !clash.size;
+    say($('planTitle'), state ? IDX_LABELS[state] : 'Aperçu du renommage');
+    applyBtn.hidden = state === 'ignored';
+    $('ignoreBtn').hidden = !state || state === 'ignored';
+    $('unignoreBtn').hidden = state !== 'ignored';
+    planBody.replaceChildren();
+    say($('renameStatus'), '');
+    let i = 0;
+    const slice = () => {
+      for (const end = Math.min(i + 500, items.length); i < end; i++) planBody.append(planRow(items[i], clash));
+      if (i < items.length) requestAnimationFrame(slice); else syncPlan();
+    };
+    slice();
+    drawSrc(); syncPlan();
   }
 
-  function drawBatch(s) {
-    const show = s.state !== 'idle' && !(batchClosed && s.state !== 'running');
-    $('batch').hidden = !show;
-    if (!show) return;
-    const run = s.state === 'running', ok = s.items.filter(i => i.status === 'ok').length, skipped = s.items.filter(i => i.status === 'skipped').length;
-    say($('batchT'), run ? (s.cancelRequested ? 'Arrêt après le fichier en cours…' : 'Retrait VFQ, audiodescription et autres langues en cours') : s.state === 'cancelled' ? 'Retrait arrêté' : 'Retrait terminé');
-    const pb = $('batchPb');
-    pb.setAttribute('aria-valuenow', Math.round(s.done / s.total * 100)); pb.firstElementChild.style.width = s.done / s.total * 100 + '%';
-    pb.hidden = !run;
-    say($('batchMeta'), (run ? `${s.done} / ${s.total} fichiers${s.current ? ' · en cours : ' + s.current : ''}. ` : `${plural(ok, 'fichier nettoyé', 'fichiers nettoyés')}, ${plural(skipped, 'ignoré', 'ignorés')}, ${plural(s.failed, 'erreur', 'erreurs')}. `) + `Place gagnée : ${fmtBytes(s.bytesSaved)}.`);
-    const stop = $('batchStop');
-    stop.hidden = !run; stop.disabled = s.cancelRequested; stop.textContent = s.cancelRequested ? 'Arrêt après le fichier en cours…' : 'Arrêter après le fichier en cours';
-    $('batchClose').hidden = run;
-    const sig = `${s.state}|${s.done}|${s.current}`; // la liste (jusqu'à 1000 lignes) n'est reconstruite que si quelque chose a changé
-    if (sig === batchSig) return;
-    batchSig = sig;
-    $('batchList').replaceChildren(...[...s.items].sort((a, b) => ORDER[a.status] - ORDER[b.status]).map(i => el('li', { textContent: `${i.status === 'pending' && s.state !== 'running' ? '– Non traité' : BSTAT[i.status]} · ${i.path}` + (i.status === 'ok' ? ` (${fmtBytes(i.bytesBefore - i.bytesAfter)} gagnés)` : i.error ? ` — ${i.error}` : '') })));
+  async function ignoreOne(path, tr) {
+    const r = await api('/api/index/ignore', 'POST', { paths: [path] });
+    if (!r.ok) { say($('renameStatus'), r.error); return; }
+    tr.remove(); say($('renameStatus'), 'Ce fichier ne sera plus proposé.'); syncPlan(); refreshStatus();
   }
 
-  async function stopBatch() { await api('/api/media/strip-quebec/batch/cancel', 'POST', {}); batchPoll(); }
-  $('batchStop').onclick = stopBatch;
-  $('batchClose').onclick = () => { batchClosed = true; $('batch').hidden = true; };
+  function planRow(it, clash) {
+    const tr = el('tr');
+    const others = (clash.get(it.destination?.toLowerCase()) ?? []).filter(p => p !== it.source);
+    const dup = it.status === 'duplicate' || others.length > 0; // deux fichiers pour la même destination : ni cochable ni renommable
+    const renamable = it.destination && (it.status === 'ready' || it.status === 'review') && !dup;
+    const c0 = td(tr, 'pad0');
+    if (!dup && (renamable || indexState)) {
+      const cb = el('input', { type: 'checkbox', checked: false });
+      cb.dataset.src = it.source; cb.setAttribute('aria-label', 'Cocher ' + it.source);
+      if (renamable) { cb.dataset.from = it.source; cb.dataset.to = it.destination; }
+      c0.append(el('label', { className: 'cb' }, cb));
+    }
+    td(tr, 'mono', it.source);
+    td(tr, 'mono', it.destination ?? '');
+    const [icon, word] = dup ? STATUS.duplicate : STATUS[it.status] ?? ['', it.status];
+    const conf = it.match ? ` · ${it.match.title}${it.match.year ? ` (${it.match.year})` : ''} ${Math.round(it.match.score * 100)} %` : '';
+    const st = td(tr, 'st', el('span', { className: 'badge' + (!dup && (it.status === 'ready' || it.status === 'unchanged') ? '' : ' warn'), textContent: `${icon} ${word}` }), conf);
+    if (it.message && !it.duplicateOf?.length) st.append(el('div', { textContent: it.message })); // refus du serveur (épisode relié à un film, gabarit invalide…) lisibles en entier
+    if (dup) {
+      const twins = it.duplicateOf?.length ? it.duplicateOf : others;
+      tr.className = 'dup';
+      st.append(el('div', { className: 'clash', textContent: 'Même nouveau nom que : ' }), el('div', { className: 'mono', textContent: twins.join(' · ') }), el('div', { className: 'muted', textContent: 'Aucun des deux n\'est renommé.' }));
+      if (indexState) { const b = el('button', { className: 'btn mini', textContent: 'Ne plus proposer ce fichier', onclick: () => ignoreOne(it.source, tr) }); b.setAttribute('aria-label', 'Ne plus proposer ' + it.source); st.append(b); }
+    }
+    return tr;
+  }
 
-  $('stripBtn').onclick = async () => {
-    const paths = [...sels.vfq];
-    if (!paths.length) return;
-    if (paths.length > MAX_BATCH) { say($('stripMsg'), `${MAX_BATCH} fichiers au maximum par lot : décoche-en quelques-uns.`); return; }
-    const n = plural(paths.length, 'fichier', 'fichiers');
+  // Compteurs, libellés et écran vide.
+  function syncPlan() {
+    const n = planBody.children.length, ticked = planBody.querySelectorAll('input:checked').length, ren = planBody.querySelectorAll('input:checked[data-to]').length;
+    $('planBox').hidden = !n; $('applyEmpty').hidden = n > 0;
+    say($('applyEmptyP'), indexState ? 'Cette liste est vide.' : 'Aucun aperçu pour le moment. Choisis une liste ci-dessus, ou coche des fichiers dans le Scanner pour préparer leur renommage.');
+    say($('selInfoA'), ticked ? `${plural(ticked, 'ligne cochée', 'lignes cochées')}.` : '');
+    applyBtn.disabled = !ren; applyBtn.textContent = ren ? `Renommer ${plural(ren, 'fichier', 'fichiers')}` : 'Renommer';
+    undoBtn.hidden = !lastApplied.length;
+  }
+  planBody.addEventListener('change', syncPlan);
+
+  applyBtn.onclick = async () => {
+    const boxes = [...planBody.querySelectorAll('input:checked[data-to]')]; // une ligne d'index sans destination ne se renomme pas
+    if (!boxes.length) return;
+    const ex = boxes[0].dataset;
     const ok = await ask({
-      title: `Retirer VFQ et audiodescription de ${n} ?`,
-      body: [`Seront retirés de ${n} : l'audio VFQ, les sous-titres VFQ, les pistes d'audiodescription (quelle que soit leur langue) et les pistes audio ou sous-titres dans une autre langue que la version originale et le français. Tout le reste est conservé : VFF, version originale, image.`, 'Le fichier d\'origine est remplacé, sans sauvegarde : il sera impossible de revenir en arrière.', 'Les fichiers sont traités un par un. Tu peux arrêter à tout moment : le fichier en cours est terminé, les suivants ne sont pas touchés.'],
-      ok: `Oui, retirer de ${n}`, danger: true,
+      title: `Renommer ${plural(boxes.length, 'fichier', 'fichiers')} ?`,
+      body: [`${plural(boxes.length, 'fichier sera renommé', 'fichiers seront renommés')} (et déplacé${boxes.length > 1 ? 's' : ''} si le nouveau nom est dans un autre dossier) dans ta bibliothèque.`, `Exemple : « ${ex.from} » deviendra « ${ex.to} ».`, "Si un fichier échoue, il est signalé et les autres sont quand même renommés.", 'Tu pourras annuler juste après avec « Annuler le dernier renommage ».'],
+      ok: `Oui, renommer ${plural(boxes.length, 'fichier', 'fichiers')}`,
     });
     if (!ok) return;
-    say($('stripMsg'), '');
-    const r = await api('/api/media/strip-quebec/batch', 'POST', { paths });
-    if (!r.ok && r.status !== 409) { say($('stripMsg'), r.error); return; }
-    if (r.status === 409) say($('stripMsg'), 'Un retrait est déjà en cours : voici son avancement.');
-    batchSeen = false; batchClosed = false; batchSig = '';
-    batchPoll();
+    applyBtn.disabled = true;
+    const { results, error } = await applyBatched(boxes.map(b => ({ from: b.dataset.from, to: b.dataset.to })));
+    const byFrom = new Map(results.map(r => [r.from, r]));
+    for (const b of boxes) {
+      const r = byFrom.get(b.dataset.from);
+      if (!r) continue; // lot jamais envoyé après une erreur : reste coché
+      const st = b.closest('tr').lastElementChild;
+      st.replaceChildren(el('span', { className: 'badge' + (r.status === 'renamed' ? '' : ' warn'), textContent: r.status === 'renamed' ? '✓ Renommé' : r.status === 'skipped' ? '– Ignoré' : '✕ Échec' }), r.status === 'error' ? ' ' + r.error : '');
+      b.disabled = true; b.checked = false;
+    }
+    const done = results.filter(r => r.status === 'renamed'), failed = results.filter(r => r.status === 'error');
+    lastApplied = done.map(r => ({ from: r.to, to: r.from })).reverse();
+    say($('renameStatus'), `${done.length} / ${results.length} renommé(s)` + (failed.length ? `, ${plural(failed.length, 'échec', 'échecs')} (détail ci-dessus et sur chaque ligne ; les autres fichiers ne sont pas bloqués)` : '') + '.' + (error ? ` Interrompu : ${error}` : ''));
+    syncPlan();
+    openDir(currentPath);
+    loadErrors('rename'); refreshStatus();
   };
+
+  undoBtn.onclick = async () => {
+    if (!lastApplied.length) return;
+    const ok = await ask({ title: 'Annuler le dernier renommage ?', body: [`${plural(lastApplied.length, 'fichier retrouvera', 'fichiers retrouveront')} son nom et son emplacement d'origine.`], ok: 'Oui, annuler le renommage' });
+    if (!ok) return;
+    const { results, error } = await applyBatched(lastApplied);
+    const done = new Set(results.filter(r => r.status !== 'error').map(r => r.from));
+    const left = lastApplied.filter(op => !done.has(op.from)); // en échec ou jamais envoyés
+    const first = results.find(r => r.status === 'error');
+    say($('renameStatus'), left.length ? `Annulation partielle : ${left.length} restant(s) — ${error || first?.error}` : 'Renommage annulé : les fichiers ont retrouvé leur nom.');
+    lastApplied = left; syncPlan();
+    openDir(currentPath);
+    loadErrors('rename'); refreshStatus();
+  };
+
+  // Réessayer : on refait le plan de ces fichiers (leur état a pu changer), l'utilisateur coche et applique.
+  function retryRename() { if (errPaths.rename.length) preparePlan(errPaths.rename, $('renameStatus')); }
+
+  // Choix de la liste à afficher : l'aperçu préparé (depuis le Scanner ou « Réessayer »), ou une liste de l'index.
+  function drawSrc() {
+    const items = [['', 'Mon aperçu', null], ...Object.entries(IDX_LABELS).map(([k, l]) => [k, l, counts[k] ?? 0])];
+    $('srcChips').replaceChildren(...items.map(([k, label, n]) => {
+      const b = el('button', { className: 'chip', textContent: n === null ? label : `${label} (${n})`, onclick: () => (k ? loadIndex(k) : renderPlan(lastPlan)) });
+      b.setAttribute('aria-pressed', (k || null) === indexState);
+      return b;
+    }));
+  }
+
+  async function idxPage(state, cursor) {
+    const r = await api(`/api/index/items?state=${state}&limit=${IDX_PAGE}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''));
+    return r.ok ? { items: r.data.items, next: r.data.next ?? null, error: '' } : { items: [], next: cursor, error: r.error };
+  }
+  const loadedNote = () => say($('renameStatus'), `${planBody.children.length} chargé(s)` + (idxNext ? ', d\'autres sont disponibles' : '') + '.');
+
+  async function loadIndex(state) {
+    const token = ++idxLoad; // un clic plus récent remplace ce chargement
+    say($('renameStatus'), `Chargement : ${IDX_LABELS[state]}…`);
+    const { items, next, error } = await idxPage(state, null);
+    if (token !== idxLoad) return;
+    renderPlan(items, state);
+    idxNext = next; moreBtn.hidden = !next;
+    loadedNote();
+    if (error) say($('renameStatus'), error);
+  }
+
+  moreBtn.onclick = async () => {
+    const token = idxLoad;
+    moreBtn.disabled = true;
+    const { items, next, error } = await idxPage(indexState, idxNext);
+    moreBtn.disabled = false;
+    if (token !== idxLoad) return; // une autre liste a été ouverte entre-temps
+    const clash = clashes(items);
+    for (const it of items) planBody.append(planRow(it, clash));
+    idxNext = next; moreBtn.hidden = !next;
+    loadedNote(); syncPlan();
+    if (error) $('renameStatus').textContent += ` — ${error}`;
+  };
+
+  // Lots de 500 (maximum de l'API : 1000) ; renvoie les chemins faits et l'erreur éventuelle.
+  async function markSelection(url, btn, ask_) {
+    const boxes = [...planBody.querySelectorAll('input:checked')];
+    if (!boxes.length) { say($('renameStatus'), 'Rien de coché.'); return; }
+    if (boxes.length > 50 && !(await ask({ title: `${ask_} ${plural(boxes.length, 'fichier', 'fichiers')} ?`, body: ['Cela ne modifie aucun fichier : seule la liste de suivi change.'], ok: 'Oui, continuer' }))) return;
+    btn.disabled = true;
+    const paths = boxes.map(b => b.dataset.src), done = new Set();
+    let error = '';
+    for (let i = 0; i < paths.length; i += 500) {
+      say($('renameStatus'), `Mise à jour (${i} / ${paths.length})…`);
+      const r = await api(url, 'POST', { paths: paths.slice(i, i + 500) });
+      if (!r.ok) { error = r.error; break; }
+      paths.slice(i, i + 500).forEach(p => done.add(p));
+    }
+    for (const b of boxes) if (done.has(b.dataset.src)) b.closest('tr').remove();
+    say($('renameStatus'), `${done.size} / ${boxes.length} mis à jour.` + (error ? ` Interrompu : ${error}` : ''));
+    btn.disabled = false;
+    syncPlan(); refreshStatus();
+  }
+  $('ignoreBtn').onclick = () => markSelection('/api/index/ignore', $('ignoreBtn'), 'Ne plus proposer');
+  $('unignoreBtn').onclick = () => markSelection('/api/index/unignore', $('unignoreBtn'), 'Proposer à nouveau');
 
   // ---- Démarrage ----
   loadProviders();
   refreshStatus();
-  poll(); // au chargement : réaffiche le job serveur (résultats déjà obtenus) et continue de le suivre s'il tourne
   batchPoll(); // se resynchronise avec un lot déjà en cours
   openDir('');
+  drawSrc();
   go(location.hash.slice(1), false);
 </script>
 </body>

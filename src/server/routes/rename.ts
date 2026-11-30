@@ -63,6 +63,8 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
       try {
         // Les lignes d'index de la source et de la destination sont périmées : le prochain scan les re-vérifie.
         index?.forget(done.flatMap((r) => [path.posix.normalize(r.from), path.posix.normalize(r.to)]));
+        // Les erreurs du dernier lot remplacent les précédentes (un lot réussi les efface) : elles survivent au redémarrage, la section Renommer les relit.
+        index?.replaceErrors('rename', results.filter((r) => r.status === 'error').map((r) => ({ path: r.from, message: r.error ?? 'Échec.' })));
       } catch (err) {
         request.log.warn({ err }, "Index de la bibliothèque non mis à jour après renommage");
       }
