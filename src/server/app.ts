@@ -22,6 +22,7 @@ import { registerProviderRoutes } from './routes/providers.js';
 import { resolveOriginalLanguage } from './matchService.js';
 import { ProbeCache } from './probeCache.js';
 import { StripBatchJob } from './stripBatch.js';
+import { refreshProbe } from './cleanIndex.js';
 
 
 export interface AppOptions {
@@ -61,13 +62,13 @@ export async function buildApp({ config, registry, cache }: AppOptions): Promise
   registerLibraryRoutes(app, config.mediaRoot, config.maxScanDepth);
   // L'index partage le fichier SQLite du cache : sans cache, pas d'index (routes /api/index en 503).
   const index = cache ? new LibraryIndex(cache.db) : undefined;
-  const indexer = index ? new Indexer(index, providers, config, app.log) : undefined;
+  const probes = new ProbeCache(cache?.db);
+  const indexer = index ? new Indexer(index, providers, config, app.log, probes) : undefined;
   registerRenameRoutes(app, providers, config, index);
   registerProviderRoutes(app, providers);
   registerCacheRoutes(app, cache);
   registerLibraryIndexRoutes(app, index, indexer);
   indexer?.schedule(config.scanIntervalMinutes);
-  const probes = new ProbeCache(cache?.db);
   const analysis = new AnalysisJob(providers, config, app.log, probes);
   registerAnalysisRoutes(app, analysis, config.mediaRoot);
   // Un fichier réécrit par un retrait VFQ n'a plus de VFQ : sonde, lignes d'analyse et index suivent sans re-scan.
@@ -78,8 +79,10 @@ export async function buildApp({ config, registry, cache }: AppOptions): Promise
   };
   const minAgeMs = config.scanMinAgeMinutes * 60_000;
   const resolveVo = (rel: string) => (config.stripOtherLanguages ? resolveOriginalLanguage(providers, rel, app.log) : Promise.resolve(null));
-  const stripBatch = new StripBatchJob((rel) => stripVideo(config.mediaRoot, rel, { minAgeMs, resolveVo }, onStripped), app.log);
-  registerMediaRoutes(app, config.mediaRoot, minAgeMs, stripBatch, onStripped, resolveVo);
+  // Avant chaque retrait d'un lot : si l'index est périmé pour ce fichier (modifié, sonde de plus de 7 jours), il est re-sondé seul, sans re-scan.
+  const prepare = index ? (rel: string) => refreshProbe(index, probes, config.mediaRoot, rel, () => resolveVo(rel)) : undefined;
+  const stripBatch = new StripBatchJob((rel) => stripVideo(config.mediaRoot, rel, { minAgeMs, resolveVo }, onStripped), app.log, { ...(prepare ? { prepare } : {}), ...(index ? { errors: index } : {}) });
+  registerMediaRoutes(app, config.mediaRoot, minAgeMs, stripBatch, onStripped, resolveVo, index);
   // Les runs en cours doivent finir avant la fermeture de la base.
   app.addHook('onClose', async () => {
     await Promise.all([indexer?.stop(), analysis.shutdown(), stripBatch.shutdown()]);

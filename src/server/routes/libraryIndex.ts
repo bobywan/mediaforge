@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { Indexer } from '../indexer.js';
-import type { LibraryIndex } from '../libraryIndex.js';
+import type { ErrorKind, LibraryIndex } from '../libraryIndex.js';
 
 /** Chemin relatif à MEDIA_ROOT, sans `..`, sans segment vide ni chemin absolu (le fichier peut ne plus exister : pas de realpath). */
 export const isRelPath = (p: string): boolean =>
@@ -12,6 +12,8 @@ const pathsBody = {
   required: ['paths'],
   properties: { paths: { type: 'array', minItems: 1, maxItems: 1000, items: { type: 'string', minLength: 1, maxLength: 2048 } } },
 } as const;
+
+const kindQuery = { type: 'object', properties: { kind: { type: 'string', enum: ['strip', 'rename'] } } } as const;
 
 export function registerLibraryIndexRoutes(app: FastifyInstance, index: LibraryIndex | undefined, indexer: Indexer | undefined): void {
   if (!index || !indexer) {
@@ -26,11 +28,16 @@ export function registerLibraryIndexRoutes(app: FastifyInstance, index: LibraryI
   void app.register(async (scoped) => {
     scoped.addContentTypeParser('application/json', (_request, _payload, done) => done(null, undefined));
     scoped.post('/api/index/scan', async (_request, reply) => reply.code(202).send({ started: indexer.start() }));
+    scoped.post<{ Querystring: { kind?: ErrorKind } }>('/api/index/errors/dismiss', { schema: { querystring: kindQuery } }, async (request) => ({
+      dismissed: index.dismissErrors(request.query.kind),
+    }));
   });
 
   app.get('/api/index/status', async () => ({
     running: indexer.running,
     counts: index.counts(),
+    clean: index.cleanCounts(),
+    errors: index.errorCounts(),
     lastRunAt: indexer.lastRunAt,
     lastError: indexer.lastError,
     tooRecent: indexer.tooRecent,
@@ -54,6 +61,29 @@ export function registerLibraryIndexRoutes(app: FastifyInstance, index: LibraryI
     },
     async (request) => index.list(request.query.state, request.query.cursor, request.query.limit),
   );
+
+  // Section Nettoyer : lit l'index (rempli par le scan), jamais le disque.
+  app.get<{ Querystring: { cursor?: string; limit: number } }>(
+    '/api/index/clean',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {
+            cursor: { type: 'string', minLength: 1, maxLength: 4096 },
+            limit: { type: 'integer', minimum: 1, maximum: 1000, default: 200 },
+          },
+        },
+      },
+    },
+    async (request) => ({ ...index.listClean(request.query.cursor, request.query.limit), counts: index.cleanCounts() }),
+  );
+
+  // Dernières erreurs d'un lot (retrait ou renommage) ; `paths` : les chemins à renvoyer tels quels aux routes de retrait / de plan pour réessayer.
+  app.get<{ Querystring: { kind?: ErrorKind } }>('/api/index/errors', { schema: { querystring: kindQuery } }, async (request) => {
+    const items = index.listErrors(request.query.kind);
+    return { items, paths: items.map((e) => e.path) };
+  });
 
   for (const [name, ignored] of [['ignore', true], ['unignore', false]] as const) {
     app.post<{ Body: { paths: string[] } }>(`/api/index/${name}`, { schema: { body: pathsBody } }, async (request, reply) => {

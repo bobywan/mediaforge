@@ -1,12 +1,16 @@
 import { createHash } from 'node:crypto';
+import { stat } from 'node:fs/promises';
 import type { ProviderRegistry } from '../api/registry.js';
 import type { Config } from '../config/env.js';
-import { scanVideos } from '../core/library.js';
+import { resolveInRoot, scanVideos } from '../core/library.js';
+import { MediaToolError } from '../core/media/probe.js';
 import type { IndexResult, LibraryIndex } from './libraryIndex.js';
 import type { Logger } from './matchService.js';
 import { planFiles, REVIEW_THRESHOLD, type PlanItem } from './planService.js';
+import type { ProbeCache } from './probeCache.js';
 
 const FIRST_RUN_DELAY_MS = 10_000;
+const PROBE_BATCH = 200;
 
 export interface IndexerLog extends Logger {
   error(obj: object, msg?: string): void;
@@ -14,7 +18,7 @@ export interface IndexerLog extends Logger {
 
 /** Verdict d'index pour un élément de plan. Un fichier n'est « ok » (liste blanche) que si le nom est déjà le bon ET la correspondance sûre. */
 function toResult(item: PlanItem): IndexResult {
-  const base = { destination: item.destination, match: item.match, message: item.message };
+  const base = { destination: item.destination, match: item.match, message: item.message, originalLanguage: item.originalLanguage };
   switch (item.status) {
     case 'unchanged':
       return (item.match?.score ?? 0) >= REVIEW_THRESHOLD
@@ -42,10 +46,13 @@ export class Indexer {
   tooRecent = 0;
   /** Progression du run en cours (ou du dernier) : phase, fichiers trouvés / à vérifier / déjà vérifiés, horodatages ms epoch. */
   progress: {
-    phase: 'scanning' | 'verifying' | null;
+    phase: 'scanning' | 'verifying' | 'probing' | null;
     found: number;
     toVerify: number;
     done: number;
+    /** Phase `probing` : fichiers à sonder (ffprobe) et déjà sondés pendant ce run. */
+    toProbe: number;
+    probed: number;
     startedAt: number | null;
     updatedAt: number | null;
   } = {
@@ -53,6 +60,8 @@ export class Indexer {
     found: 0,
     toVerify: 0,
     done: 0,
+    toProbe: 0,
+    probed: 0,
     startedAt: null,
     updatedAt: null,
   };
@@ -65,6 +74,8 @@ export class Indexer {
     private readonly registry: ProviderRegistry,
     private readonly config: Config,
     private readonly log: IndexerLog,
+    /** Sans lui, pas de sonde des pistes : l'index ne sait pas quels fichiers nettoyer. */
+    private readonly probes?: ProbeCache,
   ) {}
 
   get running(): boolean {
@@ -109,11 +120,71 @@ export class Indexer {
     return createHash('sha256').update(JSON.stringify([this.config.movieFormat, this.config.episodeFormat, ...(this.config.renameKeepFolder ? ['keep'] : [])])).digest('hex').slice(0, 16);
   }
 
+  /** Vérifie les fichiers `pending` auprès des fournisseurs, par lots. */
+  private async verify(maxMtime: number, fmt: string): Promise<void> {
+    const { config } = this;
+    this.tooRecent = this.index.countTooRecent(maxMtime);
+    const eligible = this.index.counts().pending - this.tooRecent;
+    this.progress.phase = 'verifying';
+    this.progress.toVerify = config.scanDrain ? eligible : Math.min(eligible, config.scanBatch);
+    this.progress.updatedAt = Date.now();
+    while (!this.stopped) {
+      const todo = this.index.pending(config.scanBatch, maxMtime);
+      if (todo.length === 0) return;
+      const { items, transient } = await planFiles(this.registry, config, todo, 'auto', this.log);
+      const results = new Map<string, IndexResult>();
+      for (const item of items) if (!transient.has(item)) results.set(item.source, toResult(item));
+      this.index.resolve(results, fmt);
+      this.progress.done += results.size;
+      this.progress.toVerify = Math.max(this.progress.toVerify, this.progress.done); // un doublon libéré peut s'ajouter en cours de route
+      this.progress.updatedAt = Date.now();
+      // Échec passager d'un fournisseur : ces fichiers restent pending (réessayés au prochain run), jamais no_match, et le run s'arrête.
+      if (transient.size > 0) {
+        this.lastError = `Fournisseur indisponible : ${transient.size} fichier(s) laissé(s) en attente.`;
+        return;
+      }
+      // Garde-fou : le premier chemin du lot (le plus petit) est toujours pending = le lot n'a rien réduit, on s'arrête plutôt que de boucler.
+      // Même seuil que le lot : les fichiers trop récents ne comptent pas, et un lot qui n'en contient que s'arrête dès `todo` vide.
+      if (!config.scanDrain || this.index.pending(1, maxMtime)[0] === todo[0]) return;
+    }
+  }
+
+  /**
+   * Sonde (ffprobe, un fichier à la fois) les fichiers vérifiés qui n'ont pas de sonde à jour et note dans l'index combien de pistes retirer :
+   * la section Nettoyer lit l'index sans re-scan. Un fichier inchangé a déjà sa sonde (voir `LibraryIndex.touch`) et n'est pas revu.
+   * shortcut: une sonde en échec (fichier illisible) est notée sans résultat et n'est retentée qu'après modification du fichier ; ajouter un délai de reprise si besoin.
+   */
+  private async probe(): Promise<void> {
+    const { probes, config } = this;
+    if (!probes) return;
+    this.progress.phase = 'probing';
+    this.progress.toProbe = this.index.cleanCounts(true).unprobed;
+    for (let rows = this.index.unprobed(PROBE_BATCH); rows.length > 0 && !this.stopped; rows = this.index.unprobed(PROBE_BATCH)) {
+      for (const { path: rel, originalLanguage } of rows) {
+        if (this.stopped) return;
+        try {
+          const { abs } = await resolveInRoot(config.mediaRoot, rel);
+          const st = await stat(abs);
+          this.index.setProbe(rel, await probes.vfqTracks(rel, abs, st.size, st.mtimeMs, originalLanguage));
+        } catch (err) {
+          if (err instanceof MediaToolError && err.status === 503) {
+            this.lastError ??= err.message; // ffprobe absent : inutile d'insister fichier par fichier
+            return;
+          }
+          this.log.warn({ err, file: rel }, 'Sonde des pistes en échec');
+          this.index.setProbe(rel, null);
+        }
+        this.progress.probed++;
+        this.progress.updatedAt = Date.now();
+      }
+    }
+  }
+
   private async run(): Promise<void> {
     this.lastError = null;
     this.tooRecent = 0;
     const now = Date.now();
-    this.progress = { phase: 'scanning', found: 0, toVerify: 0, done: 0, startedAt: now, updatedAt: now };
+    this.progress = { phase: 'scanning', found: 0, toVerify: 0, done: 0, toProbe: 0, probed: 0, startedAt: now, updatedAt: now };
     const { config } = this;
     const fmt = this.fmtHash();
     try {
@@ -134,30 +205,9 @@ export class Indexer {
 
       // Seuil fixé pour tout le run : un fichier qui mûrit en cours de route attend le run suivant (la garde anti-boucle reste cohérente).
       const maxMtime = config.scanMinAgeMinutes > 0 ? now - config.scanMinAgeMinutes * 60_000 : Number.MAX_SAFE_INTEGER;
-      this.tooRecent = this.index.countTooRecent(maxMtime);
-      const eligible = this.index.counts().pending - this.tooRecent;
-      this.progress.phase = 'verifying';
-      this.progress.toVerify = config.scanDrain ? eligible : Math.min(eligible, config.scanBatch);
-      this.progress.updatedAt = Date.now();
-      while (!this.stopped) {
-        const todo = this.index.pending(config.scanBatch, maxMtime);
-        if (todo.length === 0) return;
-        const { items, transient } = await planFiles(this.registry, config, todo, 'auto', this.log);
-        const results = new Map<string, IndexResult>();
-        for (const item of items) if (!transient.has(item)) results.set(item.source, toResult(item));
-        this.index.resolve(results, fmt);
-        this.progress.done += results.size;
-        this.progress.toVerify = Math.max(this.progress.toVerify, this.progress.done); // un doublon libéré peut s'ajouter en cours de route
-        this.progress.updatedAt = Date.now();
-        // Échec passager d'un fournisseur : ces fichiers restent pending (réessayés au prochain run), jamais no_match, et le run s'arrête.
-        if (transient.size > 0) {
-          this.lastError = `Fournisseur indisponible : ${transient.size} fichier(s) laissé(s) en attente.`;
-          return;
-        }
-        // Garde-fou : le premier chemin du lot (le plus petit) est toujours pending = le lot n'a rien réduit, on s'arrête plutôt que de boucler.
-        // Même seuil que le lot : les fichiers trop récents ne comptent pas, et un lot qui n'en contient que s'arrête dès `todo` vide.
-        if (!config.scanDrain || this.index.pending(1, maxMtime)[0] === todo[0]) return;
-      }
+      await this.verify(maxMtime, fmt);
+      // Même après un fournisseur en panne : la sonde est locale et ne dépend que des fichiers déjà vérifiés.
+      await this.probe();
     } catch (err) {
       this.lastError = err instanceof Error ? err.message : String(err);
       this.log.error({ err }, "Échec du scan de l'index");

@@ -18,12 +18,12 @@ export class ProbeCache {
     if (!columns.includes('original_language')) db.exec("ALTER TABLE probes ADD COLUMN original_language TEXT NOT NULL DEFAULT ''");
   }
 
-  /** Pistes à retirer du fichier `rel` (chemin absolu `abs`, taille et date `mtimeMs` déjà lus). Une sonde en échec lève et n'est pas mémorisée (réessayée au scan suivant). */
-  async vfqTracks(rel: string, abs: string, size: number, mtimeMs: number, originalLanguage: string | null = null): Promise<number> {
+  /** Pistes à retirer du fichier `rel` (chemin absolu `abs`, taille et date `mtimeMs` déjà lus ; `force` ignore la mémoire et relance ffprobe). Une sonde en échec lève et n'est pas mémorisée (réessayée au scan suivant). */
+  async vfqTracks(rel: string, abs: string, size: number, mtimeMs: number, originalLanguage: string | null = null, force = false): Promise<number> {
     const mtime = Math.floor(mtimeMs);
     const vo = originalLanguage ?? '';
     const hit = this.db.prepare('SELECT vfq_tracks FROM probes WHERE path = ? AND size = ? AND mtime = ? AND detection = ? AND original_language = ?').get(rel, size, mtime, DETECTION_VERSION, vo);
-    if (hit) return Number(hit.vfq_tracks);
+    if (hit && !force) return Number(hit.vfq_tracks);
     // 0 si le retrait serait refusé (rien à retirer, ou plus aucun audio après) : sinon le fichier resterait « à nettoyer » sans pouvoir l'être.
     let n = 0;
     try {

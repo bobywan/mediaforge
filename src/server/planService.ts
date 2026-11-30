@@ -5,7 +5,7 @@ import type { Config } from '../config/env.js';
 import { LibraryPathError } from '../core/library.js';
 import { buildDestination } from '../core/namer.js';
 import { pathExists, resolveNewPath } from '../core/rename.js';
-import { matchFilename, type Logger, type SearchCache } from './matchService.js';
+import { matchFilename, originalLanguageOf, type Logger, type SearchCache } from './matchService.js';
 
 /** En dessous, la proposition n'est pas cochée par défaut (et jamais validée automatiquement par l'index). */
 export const REVIEW_THRESHOLD = 0.6;
@@ -21,6 +21,8 @@ export interface PlanItem {
   /** Index uniquement (`duplicate`) : les autres fichiers du groupe qui visent la même destination. */
   duplicateOf?: string[];
   match?: { provider: ProviderId; id: string; title: string; year?: number; score: number };
+  /** VO (ISO 639-1) du meilleur résultat si `STRIP_OTHER_LANGUAGES` et connue : l'index s'en sert pour sonder les pistes. */
+  originalLanguage?: string;
 }
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -61,9 +63,15 @@ async function planOne(
     ...(best.year !== undefined ? { year: best.year } : {}),
     score: best.score,
   };
+  const vo = config.stripOtherLanguages ? originalLanguageOf(outcome.matches) : null;
+  const voField = vo ? { originalLanguage: vo } : {};
   const isEpisode = best.type === 'series';
   if (isEpisode && parsed.episodes.length === 0) {
-    return { item: { source, status: 'no-match', match, message: "Série trouvée mais aucun numéro d'épisode dans le nom." }, transient };
+    return { item: { source, status: 'no-match', match, ...voField, message: "Série trouvée mais aucun numéro d'épisode dans le nom." }, transient };
+  }
+  // Un nom d'épisode apparié à un film se rangerait sous le nom du film : tous les épisodes viseraient la même destination.
+  if (!isEpisode && parsed.episodes.length > 0) {
+    return { item: { source, status: 'error', match, ...voField, message: `Le nom ressemble à un épisode mais « ${best.title} » est un film : proposition refusée.` }, transient };
   }
   try {
     let destination = buildDestination(isEpisode ? config.episodeFormat : config.movieFormat, {
@@ -78,9 +86,9 @@ async function planOne(
     });
     // Garde le dossier d'origine : le fichier reste dans le même volume (pas de EXDEV) et reste traitable par le retrait de pistes.
     if (keepFolder) destination = path.posix.join(path.posix.dirname(source), path.posix.basename(destination));
-    return { item: { source, status: best.score >= REVIEW_THRESHOLD ? 'ready' : 'review', destination, match }, transient };
+    return { item: { source, status: best.score >= REVIEW_THRESHOLD ? 'ready' : 'review', destination, match, ...voField }, transient };
   } catch (err) {
-    return { item: { source, status: 'error', match, message: (err as Error).message }, transient };
+    return { item: { source, status: 'error', match, ...voField, message: (err as Error).message }, transient };
   }
 }
 

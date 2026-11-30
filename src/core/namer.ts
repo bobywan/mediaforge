@@ -34,6 +34,13 @@ const pad = (n: number, width: number): string => String(n).padStart(width, '0')
  * Le séparateur `/` du gabarit crée des sous-dossiers ; le dernier segment reçoit l'extension.
  */
 export function buildDestination(format: string, input: NameInput): string {
+  // Un épisode doit toujours porter sa saison et son numéro dans son nom (le dernier segment) : sinon des épisodes différents visent le même fichier.
+  if (input.kind === 'episode') {
+    const name = format.slice(format.lastIndexOf('/') + 1);
+    if (!/\{season(?::\d+)?\}/.test(format) || !/\{episode(?::\d+)?\}/.test(name) || !input.episodes?.length) {
+      throw new Error("Gabarit d'épisode invalide : le nom du fichier doit contenir {season} et {episode}.");
+    }
+  }
   let f = format;
   if (input.year === undefined) {
     f = f.replace(/\s*\(\{year(?::\d+)?\}\)/g, '').replace(/\s*[-–]\s*\{year(?::\d+)?\}/g, '').replace(/\{year(?::\d+)?\}/g, '');

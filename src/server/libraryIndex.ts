@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import type { LibraryEntry } from '../core/library.js';
+import { DETECTION_VERSION } from '../core/media/probe.js';
 import { VIDEO_EXTENSIONS } from '../core/parser/patterns.js';
 import { REVIEW_THRESHOLD, type PlanItem } from './planService.js';
 
@@ -13,6 +14,33 @@ export interface IndexResult {
   destination?: string | undefined;
   match?: PlanItem['match'] | undefined;
   message?: string | undefined;
+  /** VO (ISO 639-1) du meilleur résultat ; sert à la sonde des pistes (langues à retirer). */
+  originalLanguage?: string | undefined;
+}
+
+/** Colonnes ajoutées après la création de la table : ajoutées à la première ouverture d'une base plus ancienne. */
+const EXTRA_COLUMNS: [name: string, type: string][] = [
+  ['original_language', 'TEXT'],
+  // Pistes à retirer (VFQ, audiodescription, autres langues) ; NULL : pas encore sondé, ou sonde en échec.
+  ['tracks_to_remove', 'INTEGER'],
+  ['probed_at', 'INTEGER'],
+  ['probe_detection', 'INTEGER'],
+];
+
+export type ErrorKind = 'strip' | 'rename';
+export interface BatchError {
+  kind: ErrorKind;
+  path: string;
+  message: string;
+  at: number;
+}
+
+export interface CleanItem {
+  path: string;
+  size: number;
+  mtime: number;
+  tracks: number;
+  probedAt: number | null;
 }
 
 /** Destination sans extension vidéo ni casse : `Films/X (2020).mkv` et `films/x (2020).MP4` revendiquent le même film. */
@@ -48,6 +76,12 @@ export class LibraryIndex {
       path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, state TEXT NOT NULL,
       destination TEXT, match_json TEXT, message TEXT, fmt_hash TEXT, checked_at INTEGER)`);
     db.exec('CREATE INDEX IF NOT EXISTS files_state_path ON files (state, path)');
+    const columns = db.prepare('PRAGMA table_info(files)').all().map((c) => c.name);
+    for (const [name, type] of EXTRA_COLUMNS) if (!columns.includes(name)) db.exec(`ALTER TABLE files ADD COLUMN ${name} ${type}`);
+    db.exec('CREATE INDEX IF NOT EXISTS files_clean ON files (path) WHERE tracks_to_remove > 0');
+    // Dernières erreurs d'un lot (retrait ou renommage), conservées au redémarrage jusqu'à ce qu'un lot du même type les remplace ou qu'on les écarte.
+    db.exec(`CREATE TABLE IF NOT EXISTS batch_errors (
+      kind TEXT NOT NULL, path TEXT NOT NULL, message TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, path))`);
   }
 
   /** Tout ou rien : un seul commit pour un lot (sans transaction, chaque écriture serait un fsync). */
@@ -71,8 +105,11 @@ export class LibraryIndex {
     const get = this.db.prepare('SELECT size, mtime, state, fmt_hash FROM files WHERE path = ?');
     const upsert = this.db.prepare(
       `INSERT INTO files (path, size, mtime, state) VALUES (?, ?, ?, 'pending')
-       ON CONFLICT (path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, state = 'pending',
-         destination = NULL, match_json = NULL, message = NULL`,
+       ON CONFLICT (path) DO UPDATE SET
+         tracks_to_remove = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.tracks_to_remove END,
+         probed_at = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.probed_at END,
+         probe_detection = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.probe_detection END,
+         size = excluded.size, mtime = excluded.mtime, state = 'pending', destination = NULL, match_json = NULL, message = NULL`,
     );
     let changed = false;
     this.tx(() => {
@@ -107,13 +144,13 @@ export class LibraryIndex {
   /** Enregistre le verdict ; sans effet si la ligne n'est plus `pending` (ignorée ou supprimée entre-temps). */
   resolve(results: Map<string, IndexResult>, fmtHash: string): void {
     const upd = this.db.prepare(
-      `UPDATE files SET state = ?, destination = ?, match_json = ?, message = ?, fmt_hash = ?, checked_at = ?
+      `UPDATE files SET state = ?, destination = ?, match_json = ?, message = ?, fmt_hash = ?, checked_at = ?, original_language = ?
        WHERE path = ? AND state = 'pending'`,
     );
     const at = this.now();
     this.tx(() => {
       for (const [p, r] of results) {
-        upd.run(r.state, r.destination ?? null, r.match ? JSON.stringify(r.match) : null, r.message ?? null, fmtHash, at, p);
+        upd.run(r.state, r.destination ?? null, r.match ? JSON.stringify(r.match) : null, r.message ?? null, fmtHash, at, r.originalLanguage ?? null, p);
       }
     });
     this.markDuplicates();
@@ -181,9 +218,82 @@ export class LibraryIndex {
     this.markDuplicates();
   }
 
-  /** Nouvelle taille et date d'un fichier réécrit sous le même nom (retrait de pistes) : son verdict reste valable, il n'est pas revérifié auprès des fournisseurs. */
+  /** Nouvelle taille et date d'un fichier réécrit sous le même nom (retrait de pistes) : son verdict reste valable, il n'est pas revérifié auprès des fournisseurs ; plus aucune piste à retirer. */
   restat(path: string, size: number, mtimeMs: number): void {
-    this.db.prepare('UPDATE files SET size = ?, mtime = ? WHERE path = ?').run(size, Math.floor(mtimeMs), path);
+    this.db
+      .prepare('UPDATE files SET size = ?, mtime = ?, tracks_to_remove = 0, probed_at = ?, probe_detection = ? WHERE path = ?')
+      .run(size, Math.floor(mtimeMs), this.now(), DETECTION_VERSION, path);
+  }
+
+  /** Fichiers jamais sondés, ou sondés avec une autre version de la règle de détection. */
+  private static readonly UNPROBED = 'probed_at IS NULL OR probe_detection IS NOT ?';
+
+  /** Fichiers à sonder, au plus `limit` : seulement les vérifiés (pas `pending`), la VO n'étant connue qu'ensuite. */
+  unprobed(limit: number): { path: string; originalLanguage: string | null }[] {
+    return this.db
+      .prepare(`SELECT path, original_language AS originalLanguage FROM files WHERE state != 'pending' AND (${LibraryIndex.UNPROBED}) ORDER BY path LIMIT ?`)
+      .all(DETECTION_VERSION, limit) as never;
+  }
+
+  /** Mémorise le nombre de pistes à retirer (`null` : sonde en échec, non retentée avant modification du fichier). Ne touche ni la taille ni la date de la ligne : un fichier modifié depuis le scan reste à re-vérifier. */
+  setProbe(path: string, tracks: number | null, at: number = this.now()): void {
+    this.db.prepare('UPDATE files SET tracks_to_remove = ?, probed_at = ?, probe_detection = ? WHERE path = ?').run(tracks, at, DETECTION_VERSION, path);
+  }
+
+  probeInfo(path: string): { size: number; mtime: number; probedAt: number | null; detection: number | null } | undefined {
+    return this.db.prepare('SELECT size, mtime, probed_at AS probedAt, probe_detection AS detection FROM files WHERE path = ?').get(path) as never;
+  }
+
+  /** Chemins de tous les fichiers à nettoyer, par ordre alphabétique. */
+  cleanPaths(): string[] {
+    return this.db.prepare('SELECT path FROM files WHERE tracks_to_remove > 0 ORDER BY path').all().map((r) => r.path as string);
+  }
+
+  /** Une page de fichiers à nettoyer, triée par chemin ; `next` : dernier chemin de la page s'il en reste. */
+  listClean(cursor: string | undefined, limit: number): { items: CleanItem[]; next: string | null } {
+    const rows = this.db
+      .prepare('SELECT path, size, mtime, tracks_to_remove AS tracks, probed_at AS probedAt FROM files WHERE tracks_to_remove > 0 AND path > ? ORDER BY path LIMIT ?')
+      .all(cursor ?? '', limit + 1) as unknown as CleanItem[];
+    const items = rows.slice(0, limit);
+    return { items, next: rows.length > limit ? items[limit - 1]!.path : null };
+  }
+
+  /** `unprobed` : fichiers sans sonde à jour ; avec `eligible`, seulement ceux que le scan peut sonder (déjà vérifiés). */
+  cleanCounts(eligible = false): { files: number; tracks: number; bytes: number; unprobed: number } {
+    const clean = this.db
+      .prepare('SELECT COUNT(*) AS files, COALESCE(SUM(tracks_to_remove), 0) AS tracks, COALESCE(SUM(size), 0) AS bytes FROM files WHERE tracks_to_remove > 0')
+      .get() as Record<string, number>;
+    const un = this.db.prepare(`SELECT COUNT(*) AS n FROM files WHERE ${eligible ? "state != 'pending' AND " : ''}(${LibraryIndex.UNPROBED})`).get(DETECTION_VERSION) as { n: number };
+    return { files: Number(clean.files), tracks: Number(clean.tracks), bytes: Number(clean.bytes), unprobed: Number(un.n) };
+  }
+
+  /** Remplace les erreurs de ce type par celles du dernier lot (liste vide : les efface). */
+  replaceErrors(kind: ErrorKind, errors: { path: string; message: string }[]): void {
+    const ins = this.db.prepare('INSERT OR REPLACE INTO batch_errors (kind, path, message, at) VALUES (?, ?, ?, ?)');
+    const at = this.now();
+    this.tx(() => {
+      this.db.prepare('DELETE FROM batch_errors WHERE kind = ?').run(kind);
+      for (const e of errors) ins.run(kind, e.path, e.message, at);
+    });
+  }
+
+  addError(kind: ErrorKind, path: string, message: string): void {
+    this.db.prepare('INSERT OR REPLACE INTO batch_errors (kind, path, message, at) VALUES (?, ?, ?, ?)').run(kind, path, message, this.now());
+  }
+
+  listErrors(kind?: ErrorKind): BatchError[] {
+    return this.db.prepare(`SELECT kind, path, message, at FROM batch_errors ${kind ? 'WHERE kind = ?' : ''} ORDER BY kind, path`).all(...(kind ? [kind] : [])) as unknown as BatchError[];
+  }
+
+  /** Écarte les erreurs (d'un type, ou toutes) ; renvoie leur nombre. */
+  dismissErrors(kind?: ErrorKind): number {
+    return Number(this.db.prepare(`DELETE FROM batch_errors ${kind ? 'WHERE kind = ?' : ''}`).run(...(kind ? [kind] : [])).changes);
+  }
+
+  errorCounts(): Record<ErrorKind, number> {
+    const out: Record<ErrorKind, number> = { strip: 0, rename: 0 };
+    for (const r of this.db.prepare('SELECT kind, COUNT(*) AS n FROM batch_errors GROUP BY kind').all()) out[r.kind as ErrorKind] = Number(r.n);
+    return out;
   }
 
   /** (Dés)ignore des fichiers indexés ; renvoie le nombre de lignes modifiées. Les chemins inconnus sont sans effet. */

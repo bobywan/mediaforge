@@ -56,11 +56,19 @@ export async function pathExists(abs: string): Promise<boolean> {
   }
 }
 
-/** Déplace/renomme des vidéos à l'intérieur de la racine. N'écrase jamais un fichier existant ; refuse une source modifiée depuis moins de `minAgeMs` (téléchargement possible). */
+/**
+ * Déplace/renomme des vidéos à l'intérieur de la racine. N'écrase jamais un fichier existant ; refuse une source modifiée depuis moins de `minAgeMs` (téléchargement possible).
+ * Un échec n'interrompt jamais la suite. Deux opérations de la requête qui visent la même destination (casse ignorée) sont refusées toutes les deux : aucune n'est déplacée.
+ */
 export async function applyRenames(root: string, ops: RenameOp[], minAgeMs = 0): Promise<RenameResult[]> {
+  const targets = await Promise.all(ops.map((op) => resolveNewPath(root, op.to).then((d) => d.toLowerCase(), () => null)));
+  const taken = new Map<string, number>();
+  for (const t of targets) if (t) taken.set(t, (taken.get(t) ?? 0) + 1);
   const results: RenameResult[] = [];
-  for (const op of ops) {
+  for (const [i, op] of ops.entries()) {
     try {
+      const target = targets[i];
+      if (target && taken.get(target)! > 1) throw new LibraryPathError('Même destination qu’une autre opération de la requête : refusé.', 400);
       const source = await resolveInRoot(root, op.from);
       const st = await stat(source.abs);
       if (!st.isFile() || !isVideo(source.abs)) {
@@ -88,7 +96,7 @@ export async function applyRenames(root: string, ops: RenameOp[], minAgeMs = 0):
           ? err.message
           : (err as NodeJS.ErrnoException).code === 'EXDEV'
             ? 'Déplacement entre deux volumes non supporté.'
-            : `Échec : ${(err as Error).message}`;
+            : `Échec du renommage (${(err as NodeJS.ErrnoException).code ?? 'erreur'}).`; // pas de message brut : il peut contenir un chemin absolu du serveur, désormais persisté
       results.push({ ...op, status: 'error', error: message });
     }
   }

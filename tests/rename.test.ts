@@ -88,6 +88,24 @@ describe('applyRenames', () => {
   });
 });
 
+describe('applyRenames : échec fs générique', () => {
+  it('destination dont le dossier parent est un fichier : erreur sans chemin absolu, la suite continue', async () => {
+    const dir = await mkdtemp(path.join(tmp, 'gen-'));
+    await mkdir(path.join(dir, 'v'));
+    for (const f of ['v/a.mkv', 'v/b.mkv']) await writeFile(path.join(dir, f), 'x');
+    await writeFile(path.join(dir, 'bloc.mkv'), 'fichier, pas un dossier');
+    const out = await applyRenames(dir, [
+      { from: 'v/a.mkv', to: 'bloc.mkv/sous/a.mkv' },
+      { from: 'v/b.mkv', to: 'Ok/b.mkv' },
+    ]);
+    expect(out.map((r) => r.status)).toEqual(['error', 'renamed']);
+    expect(out[0]!.error).toMatch(/^Échec du renommage \(E[A-Z]+\)\.$/);
+    expect(out[0]!.error).not.toContain(dir);
+    expect(await exists(path.join(dir, 'v/a.mkv'))).toBe(true);
+    expect(await exists(path.join(dir, 'Ok/b.mkv'))).toBe(true);
+  });
+});
+
 describe('API /api/rename', () => {
   it('plan : RENAME_KEEP_FOLDER garde le dossier d’origine', async () => {
     const keep = await buildApp({

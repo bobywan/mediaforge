@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDestination, DEFAULT_EPISODE_FORMAT, DEFAULT_MOVIE_FORMAT, sanitizeSegment } from '../src/core/namer.js';
+import { buildDestination, DEFAULT_EPISODE_FORMAT, DEFAULT_MOVIE_FORMAT, sanitizeSegment, type NameInput } from '../src/core/namer.js';
 
 describe('namer', () => {
   it('film avec année', () => {
@@ -32,6 +32,16 @@ describe('namer', () => {
     expect(
       buildDestination(DEFAULT_EPISODE_FORMAT, { kind: 'episode', title: 'Show', season: 2, episodes: [3, 4], extension: '.mp4' }),
     ).toBe('Series/Show/Show - 2x03-E04.mp4');
+  });
+
+  it('épisode : gabarit sans saison ou sans numéro dans le nom du fichier, ou sans épisode : refusé', () => {
+    const ep: NameInput = { kind: 'episode', title: 'Show', season: 2, episodes: [1], extension: '.mkv' };
+    for (const format of ['{title} ({year})', 'Series/{title}/{episodeTitle}', 'Series/{title}/{title} - {episode:2}', 'Series/{episode:2}/{title}']) {
+      expect(() => buildDestination(format, ep), format).toThrow(/season.*episode/);
+    }
+    expect(() => buildDestination(DEFAULT_EPISODE_FORMAT, { ...ep, episodes: [] })).toThrow();
+    expect(buildDestination('Series/{title}/Saison {season}/{title} E{episode:2}', ep)).toBe('Series/Show/Saison 2/Show E01.mkv');
+    expect(buildDestination('{title}', { kind: 'movie', title: 'X', extension: '.mkv' })).toBe('X.mkv'); // un film n'a besoin d'aucun numéro
   });
 
   it('assainit les caractères interdits sans créer de sous-dossier', () => {
