@@ -239,6 +239,13 @@
       <p class="muted" id="scanLast"></p>
     </div>
     <div class="card">
+      <h2>Dossiers à scanner</h2>
+      <p class="muted">Coche les dossiers de ta bibliothèque que le scan doit parcourir. Si rien n'est coché, tout est scanné. Un dossier illisible est ignoré sans bloquer les autres.</p>
+      <div id="folderList" class="actions" style="flex-wrap:wrap"></div>
+      <div class="actions"><button class="btn" id="foldersSave">Enregistrer le choix</button></div>
+      <p id="foldersLine" role="status" aria-live="polite"></p>
+    </div>
+    <div class="card">
       <h2>Ce que contient ta bibliothèque</h2>
       <div class="stats" id="stats"></div>
       <p class="muted" id="statsNote"></p>
@@ -636,6 +643,23 @@
     wasRunning = true;
     refreshStatus();
   };
+
+  // ---- Dossiers à scanner ----
+  async function loadFolders() {
+    const r = await api('/api/index/folders');
+    if (!r.ok) return;
+    const sel = new Set(r.data.selected);
+    $('folderList').replaceChildren(...r.data.available.map(name => {
+      const cb = el('input', { type: 'checkbox', value: name, checked: sel.has(name) });
+      return el('label', {}, cb, ' ' + name);
+    }));
+  }
+  $('foldersSave').onclick = async () => {
+    const folders = [...$('folderList').querySelectorAll('input:checked')].map(i => i.value);
+    const r = await api('/api/index/folders', 'PUT', { folders });
+    say($('foldersLine'), r.ok ? (folders.length ? `✓ Prochains scans : ${folders.join(', ')}.` : '✓ Prochains scans : tous les dossiers.') : r.error);
+  };
+  loadFolders();
 
   // ---- Parcourir un dossier ----
   const list = $('list');

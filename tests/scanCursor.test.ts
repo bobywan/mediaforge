@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -154,5 +154,21 @@ describe('scan : arbre modifié entre deux pages', () => {
     await writeFile(path.join(root, 'a', '1.mkv', 'in.mkv'), '');
     const rest = await scanVideos(root, '', { cursor: 'a/1.mkv' });
     expect(rest.files.map((f) => f.path)).toContain('z.mkv');
+  });
+});
+
+describe('dossier illisible', () => {
+  it('onError ignore le dossier et continue ; sans onError, l’erreur remonte', async () => {
+    const root = await tree(['a/1.mkv', 'b/2.mkv']);
+    await chmod(path.join(root, 'a'), 0o000);
+    try {
+      const errors: string[] = [];
+      const r = await scanVideos(root, '', { onError: (rel) => errors.push(rel) });
+      expect(r.files.map((f) => f.path)).toEqual(['b/2.mkv']);
+      expect(errors).toEqual(['a']);
+      if (process.getuid?.() !== 0) await expect(scanVideos(root)).rejects.toThrow();
+    } finally {
+      await chmod(path.join(root, 'a'), 0o755);
+    }
   });
 });

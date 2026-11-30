@@ -37,6 +37,8 @@ export interface ScanOptions {
   cursor?: string;
   limit?: number;
   maxDepth?: number;
+  /** Dossier illisible : appelé puis ignoré, le parcours continue. Sans lui, l'erreur est propagée. */
+  onError?: (rel: string, err: unknown) => void;
 }
 
 /** Ordre de tri partagé par le parcours et la reprise ; le départage par code unit rend l'ordre total. */
@@ -124,7 +126,7 @@ export async function listDirectory(root: string, rel = ''): Promise<LibraryList
 export async function scanVideos(
   root: string,
   rel = '',
-  { cursor, limit = DEFAULT_SCAN_LIMIT, maxDepth = DEFAULT_SCAN_DEPTH }: ScanOptions = {},
+  { cursor, limit = DEFAULT_SCAN_LIMIT, maxDepth = DEFAULT_SCAN_DEPTH, onError }: ScanOptions = {},
 ): Promise<{ files: LibraryEntry[]; next: string | null }> {
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SCAN_LIMIT) {
     throw new LibraryPathError(`limit doit être un entier entre 1 et ${MAX_SCAN_LIMIT}.`, 400);
@@ -136,7 +138,14 @@ export async function scanVideos(
 
   async function walk(dir: string, relDir: string, depth: number, resuming: boolean): Promise<void> {
     if (depth > maxDepth) return;
-    const dirents = (await readdir(dir, { withFileTypes: true })).sort((a, b) => compareNames(a.name, b.name));
+    let dirents;
+    try {
+      dirents = (await readdir(dir, { withFileTypes: true })).sort((a, b) => compareNames(a.name, b.name));
+    } catch (err) {
+      if (!onError) throw err;
+      onError(relDir, err);
+      return;
+    }
     for (const d of dirents) {
       if (d.name.startsWith('.')) continue;
       let descend = false;
