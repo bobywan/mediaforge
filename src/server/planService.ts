@@ -20,7 +20,8 @@ export interface PlanItem {
   message?: string;
   /** Index uniquement (`duplicate`) : les autres fichiers du groupe qui visent la même destination. */
   duplicateOf?: string[];
-  match?: { provider: ProviderId; id: string; title: string; year?: number; score: number };
+  /** `type` : absent des lignes d'index écrites avant son ajout. */
+  match?: { provider: ProviderId; id: string; title: string; year?: number; score: number; type?: 'movie' | 'series' };
   /** VO (ISO 639-1) du meilleur résultat si `STRIP_OTHER_LANGUAGES` et connue : l'index s'en sert pour sonder les pistes. */
   originalLanguage?: string;
 }
@@ -62,6 +63,7 @@ async function planOne(
     title: best.title,
     ...(best.year !== undefined ? { year: best.year } : {}),
     score: best.score,
+    type: best.type,
   };
   const vo = config.stripOtherLanguages ? originalLanguageOf(outcome.matches) : null;
   const voField = vo ? { originalLanguage: vo } : {};

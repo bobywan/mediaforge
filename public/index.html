@@ -269,6 +269,14 @@
       <div class="stats" id="stats"></div>
       <p class="muted" id="statsNote"></p>
     </div>
+    <div class="card" id="libCard" hidden>
+      <h2>Ma bibliothèque en images</h2>
+      <p class="muted">Un titre par carte, les associations les moins sûres en premier. Vérifie d'un coup d'œil que l'affiche correspond au dossier ; si ce n'est pas la bonne, clique pour la changer, même sur des fichiers déjà bien nommés.</p>
+      <div style="display:flex;gap:8px;margin-bottom:12px"><input id="libQ" type="search" placeholder="Filtrer par titre ou dossier" aria-label="Filtrer la bibliothèque" style="flex:1;min-height:40px;padding:0 12px;font:inherit;border:1px solid var(--onyx);border-radius:8px"></div>
+      <div class="cards" id="libGrid"></div>
+      <div class="actions"><button class="btn" id="libMore" hidden>Afficher plus</button></div>
+      <p class="muted" id="libMsg" role="status" aria-live="polite"></p>
+    </div>
     <div class="card">
       <h3>Parcourir un dossier</h3>
       <nav class="crumbs" id="crumbs" aria-label="Chemin du dossier"></nav>
@@ -461,7 +469,7 @@
     say($('lede'), c);
     history.replaceState(null, '', '#' + v);
     drawTitle();
-    if (v === 'scan') refreshStatus();
+    if (v === 'scan') { refreshStatus(); loadLibrary(); }
     else if (v === 'clean') { if (!cleanLoaded) loadClean(true); loadErrors('strip'); batchPoll(); refreshStatus(); }
     else { if (!renameInit) { renameInit = true; loadIndex('to_rename'); } loadErrors('rename'); refreshStatus(); }
     syncLib(); syncClean(); syncPlan();
@@ -1157,10 +1165,68 @@
       if (it) tr.replaceWith(planRow(it, new Map()));
     }
     mDlg.close(); syncPlan();
-    say($('renameStatus'), `Association changée : ${m.title}${m.year ? ` (${m.year})` : ''}. Vérifie les nouveaux noms avant de renommer.`);
+    renameInit = false; loadLibrary(); // la liste Renommer et la grille de l'accueil relisent l'index
+    say($('libMsg'), `Association changée : ${m.title}. Les fichiers sont à renommer dans l'onglet Renommer.`);
+    say($('renameStatus'),`Association changée : ${m.title}${m.year ? ` (${m.year})` : ''}. Vérifie les nouveaux noms avant de renommer.`);
   }
 
-  $('matchForm').onsubmit = e => { e.preventDefault(); const q = $('matchQ').value.trim(); if (q) searchCandidates(q); };
+  // ---- Accueil : la bibliothèque entière, une carte par association ----
+  let libGroups = [], libShown = 0;
+  const LIB_PAGE = 120;
+  // Les affiches se chargent quand la carte devient visible (une requête de recherche par titre, mise en cache côté serveur).
+  const posterObs = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      posterObs.unobserve(e.target);
+      const g = e.target._g, q = new URLSearchParams({ provider: g.provider, id: g.id, title: g.title, ...(g.year ? { year: g.year } : {}), ...(g.type ? { type: g.type } : {}) });
+      api('/api/poster?' + q).then(r => { if (r.ok && r.data.url) e.target.replaceChildren(el('img', { src: r.data.url, alt: '', referrerPolicy: 'no-referrer' })); });
+    }
+  }, { rootMargin: '200px' });
+
+  function libCard(g) {
+    const ph = el('div', { className: 'noimg', textContent: '🎞' });
+    ph._g = g; posterObs.observe(ph);
+    const sure = g.lowest >= 0.6;
+    const card = el('div', { className: 'mcard' }, ph,
+      el('b', { textContent: g.title + (g.year ? ` (${g.year})` : '') }),
+      el('span', { className: 'muted mono', textContent: g.folder || '(racine)' }),
+      el('span', { className: 'muted', textContent: `${plural(g.files, 'fichier', 'fichiers')} · ${g.provider}${g.type ? ' · ' + (g.type === 'movie' ? 'Film' : 'Série') : ''}` }),
+      el('span', { className: 'badge' + (sure ? '' : ' warn'), textContent: sure ? `${Math.round(g.lowest * 100)} %` : `⚠ À vérifier · ${Math.round(g.lowest * 100)} %` }),
+      el('button', { className: 'btn mini', textContent: "Changer l'association", onclick: () => openGroup(g) }));
+    return card;
+  }
+
+  function drawLib(more = false) {
+    const q = $('libQ').value.trim().toLowerCase();
+    const list = libGroups.filter(g => !q || `${g.title} ${g.folder}`.toLowerCase().includes(q));
+    libShown = more ? libShown + LIB_PAGE : LIB_PAGE;
+    $('libGrid').replaceChildren(...list.slice(0, libShown).map(libCard));
+    $('libMore').hidden = list.length <= libShown;
+    say($('libMsg'), `${plural(list.length, 'titre', 'titres')} sur ${libGroups.length}.`);
+  }
+
+  async function loadLibrary() {
+    const r = await api('/api/index/library');
+    if (!r.ok) { $('libCard').hidden = true; return; }
+    libGroups = r.data.groups;
+    $('libCard').hidden = !libGroups.length;
+    drawLib();
+  }
+  $('libQ').oninput = () => drawLib();
+  $('libMore').onclick = () => drawLib(true);
+
+  async function openGroup(g) {
+    const r = await api(`/api/index/library/files?provider=${encodeURIComponent(g.provider)}&id=${encodeURIComponent(g.id)}`);
+    if (!r.ok) { say($('libMsg'), r.error); return; }
+    mFiles = r.data.files; mCur = { provider: g.provider, id: g.id, title: g.title, year: g.year, score: g.lowest };
+    say($('matchT'), `Association de « ${g.title} »`);
+    say($('matchSub'), `${plural(mFiles.length, 'fichier', 'fichiers')} (dossier : ${g.folder || 'racine'}). Choisis la bonne affiche pour renommer tous ces fichiers avec elle.`);
+    $('matchQ').value = '';
+    mDlg.showModal();
+    searchCandidates(g.title);
+  }
+
+  $('matchForm').onsubmit =e => { e.preventDefault(); const q = $('matchQ').value.trim(); if (q) searchCandidates(q); };
   $('matchClose').onclick = () => mDlg.close();
 
   // Une passe : compteurs et case (cochée / à moitié) de chaque dossier, dossiers vidés retirés, lignes repliées masquées.

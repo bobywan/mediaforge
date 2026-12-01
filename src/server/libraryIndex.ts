@@ -27,6 +27,8 @@ const EXTRA_COLUMNS: [name: string, type: string][] = [
   ['probe_detection', 'INTEGER'],
 ];
 
+export type LibraryGroup = NonNullable<PlanItem['match']> & { files: number; lowest: number; folder: string; states: Partial<Record<IndexState, number>> };
+
 export type ErrorKind = 'strip' | 'rename';
 export interface BatchError {
   kind: ErrorKind;
@@ -165,6 +167,43 @@ export class LibraryIndex {
       }
     });
     this.markDuplicates();
+  }
+
+  /**
+   * Bibliothèque vue par association : un groupe par (fournisseur, id), tous états confondus sauf ignoré.
+   * `folder` : dossier commun à tous les fichiers du groupe ; `lowest` : le plus faible score de confiance.
+   * shortcut: relit toutes les lignes appariées à chaque appel (quelques ms pour ~10 000 fichiers) ; à matérialiser au-delà.
+   */
+  groups(): LibraryGroup[] {
+    const rows = this.db.prepare("SELECT path, state, match_json FROM files WHERE match_json IS NOT NULL AND state != 'ignored' ORDER BY path").all() as unknown as Pick<Row, 'path' | 'state' | 'match_json'>[];
+    const out = new Map<string, LibraryGroup & { dirs: string[][] }>();
+    for (const r of rows) {
+      const m = JSON.parse(r.match_json!) as NonNullable<PlanItem['match']>;
+      const key = `${m.provider}:${m.id}`;
+      const dir = path.posix.dirname(r.path) === '.' ? [] : path.posix.dirname(r.path).split('/');
+      const g = out.get(key);
+      if (!g) out.set(key, { ...m, files: 1, lowest: m.score, folder: '', states: { [r.state]: 1 }, dirs: [dir] });
+      else {
+        g.files++;
+        g.lowest = Math.min(g.lowest, m.score);
+        g.states[r.state] = (g.states[r.state] ?? 0) + 1;
+        g.dirs.push(dir);
+      }
+    }
+    return [...out.values()].map(({ dirs, ...g }) => {
+      let n = dirs[0]!.length;
+      for (const d of dirs) while (n > 0 && d.slice(0, n).join('/') !== dirs[0]!.slice(0, n).join('/')) n--;
+      return { ...g, folder: dirs[0]!.slice(0, n).join('/') };
+    });
+  }
+
+  /** Chemins des fichiers (hors ignorés) associés à (fournisseur, id) : de quoi re-planifier tout le groupe. */
+  groupFiles(provider: string, id: string): string[] {
+    const rows = this.db.prepare("SELECT path, match_json FROM files WHERE match_json IS NOT NULL AND state != 'ignored' ORDER BY path").all() as unknown as Pick<Row, 'path' | 'match_json'>[];
+    return rows.filter((r) => {
+      const m = JSON.parse(r.match_json!) as NonNullable<PlanItem['match']>;
+      return m.provider === provider && m.id === id;
+    }).map((r) => r.path);
   }
 
   /** Association choisie à la main : remplace le verdict des fichiers déjà indexés (hors ignorés), même s'ils ne sont plus `pending`. */

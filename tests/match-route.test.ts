@@ -17,7 +17,7 @@ function fake(id: ProviderId, opts: { configured?: boolean; fail?: boolean; empt
       if (opts.empty) return [];
       return [
         { provider: id, id: '1', title: 'Autre chose', type: 'series' },
-        { provider: id, id: '2', title: q.title, type: 'series', year: 2008 },
+        { provider: id, id: '2', title: q.title, type: 'series', year: 2008, posterUrl: `http://img/${id}/2.jpg` },
       ];
     },
     getEpisode: async (_sid, season, episode) => ({ season, episode, title: `Titre ${episode}` }),
@@ -35,6 +35,21 @@ beforeAll(async () => {
   app = await buildApp({ config: loadConfig({ LOG_LEVEL: 'silent' }), registry });
 });
 afterAll(() => app.close());
+
+describe('GET /api/poster', () => {
+  const get = (q: string) => app.inject({ method: 'GET', url: '/api/poster?' + q });
+
+  it("renvoie l'affiche du résultat de même id, jamais celle d'un homonyme", async () => {
+    expect((await get('provider=tvmaze&id=2&title=Heat&type=series')).json()).toEqual({ url: 'http://img/tvmaze/2.jpg' });
+    expect((await get('provider=tvmaze&id=1&title=Heat&type=series')).json()).toEqual({ url: null });
+    expect((await get('provider=tvmaze&id=999&title=Heat')).json()).toEqual({ url: null });
+  });
+
+  it('fournisseur non configuré ou en erreur : pas d’affiche, pas d’erreur', async () => {
+    expect((await get('provider=anidb&id=2&title=Heat')).json()).toEqual({ url: null });
+    expect((await get('provider=tmdb&id=2&title=Heat')).json()).toEqual({ url: null });
+  });
+});
 
 const post = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/match', payload });
 

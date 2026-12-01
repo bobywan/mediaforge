@@ -95,6 +95,24 @@ describe('LibraryIndex.markDuplicates : cas limites', () => {
   });
 });
 
+describe('LibraryIndex.groups', () => {
+  it('regroupe par association, dossier commun, plus faible score ; ignorés et sans correspondance écartés', () => {
+    const t = setup();
+    const put = (p: string, state: string, m: object | null) =>
+      t.db.prepare("INSERT INTO files (path, size, mtime, state, match_json, fmt_hash) VALUES (?, 1, 1, ?, ?, 'f')").run(p, state, m ? JSON.stringify(m) : null);
+    const show = (score: number) => ({ provider: 'tmdb', id: '7', title: 'Perdus', year: 1965, score, type: 'series' });
+    put('Series/Perdus/S1/a.mkv', 'ok', show(1));
+    put('Series/Perdus/S2/b.mkv', 'to_rename', show(0.5));
+    put('Films/Heat.mkv', 'ok', { provider: 'tmdb', id: '9', title: 'Heat', score: 0.9 });
+    put('Films/x.mkv', 'ignored', show(1));
+    put('Films/y.mkv', 'no_match', null);
+    const g = t.index.groups().sort((a, b) => a.title.localeCompare(b.title));
+    expect(g.map((x) => [x.title, x.files, x.lowest, x.folder])).toEqual([['Heat', 1, 0.9, 'Films'], ['Perdus', 2, 0.5, 'Series/Perdus']]);
+    expect(g[1]!.states).toEqual({ ok: 1, to_rename: 1 });
+    expect(t.index.groupFiles('tmdb', '7')).toEqual(['Series/Perdus/S1/a.mkv', 'Series/Perdus/S2/b.mkv']);
+  });
+});
+
 describe('LibraryIndex.setChoice', () => {
   it('remplace le verdict d’un fichier déjà vérifié, mais pas celui d’un fichier ignoré', () => {
     const t = setup();

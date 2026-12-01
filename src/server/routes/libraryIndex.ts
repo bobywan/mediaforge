@@ -80,6 +80,15 @@ export function registerLibraryIndexRoutes(app: FastifyInstance, index: LibraryI
     async (request) => index.list(request.query.state, request.query.cursor, request.query.limit),
   );
 
+  // Accueil : la bibliothèque par association (affiches côté client via /api/poster) ; les moins sûres d'abord.
+  app.get('/api/index/library', async () => ({ groups: index.groups().sort((a, b) => a.lowest - b.lowest || a.title.localeCompare(b.title)) }));
+
+  app.get<{ Querystring: { provider: string; id: string } }>(
+    '/api/index/library/files',
+    { schema: { querystring: { type: 'object', required: ['provider', 'id'], properties: { provider: { type: 'string', maxLength: 16 }, id: { type: 'string', maxLength: 64 } } } } },
+    async (request) => ({ files: index.groupFiles(request.query.provider, request.query.id) }),
+  );
+
   // Section Nettoyer : lit l'index (rempli par le scan), jamais le disque.
   app.get<{ Querystring: { cursor?: string; limit: number } }>(
     '/api/index/clean',
