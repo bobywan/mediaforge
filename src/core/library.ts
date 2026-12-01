@@ -60,6 +60,15 @@ export function isVideo(name: string): boolean {
   return VIDEO_EXTENSIONS.has(path.extname(name).slice(1).toLowerCase());
 }
 
+/**
+ * Carte de la bibliothèque pour un chemin relatif à MEDIA_ROOT : le premier dossier sous la bibliothèque (dossier de premier niveau),
+ * `Series/Show/S01/x.mkv` -> `Series/Show`. Un fichier posé à la racine d'une bibliothèque ou de MEDIA_ROOT est sa propre carte.
+ */
+export function cardFolder(rel: string): { folder: string; library: string } {
+  const s = rel.split('/');
+  return { folder: s.length > 2 ? `${s[0]}/${s[1]}` : rel, library: s.length > 1 ? s[0]! : '' };
+}
+
 const toRel = (p: string): string => p.split(path.sep).join('/');
 
 /**

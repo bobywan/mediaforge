@@ -381,6 +381,46 @@ describe('Indexer', () => {
     expect(t.indexer.lastError).toMatch(/1 dossier/);
   });
 
+  it('scan ciblé : seuls les chemins donnés sont vus ; les fichiers hors périmètre ne sont jamais purgés, ceux disparus du périmètre le sont', async () => {
+    const t = await setup(['a/Heat.1995.mkv', 'a/Alien.1979.mkv', 'b/Ronin.1998.mkv']);
+    await t.run();
+    await rm(path.join(t.root, 'a/Heat.1995.mkv'));
+    await rm(path.join(t.root, 'b/Ronin.1998.mkv'));
+    await writeFile(path.join(t.root, 'a/Brazil.1985.mkv'), 'x');
+    await writeFile(path.join(t.root, 'b/Seven.1995.mkv'), 'x');
+    expect(t.indexer.start(['a'])).toBe(true);
+    await t.indexer.idle();
+    expect(Object.keys(t.states())).toEqual(['a/Alien.1979.mkv', 'a/Brazil.1985.mkv', 'b/Ronin.1998.mkv']); // Ronin disparu mais hors périmètre
+    expect(t.states()['a/Brazil.1985.mkv']).toBe('to_rename'); // nouveau fichier du périmètre : vérifié
+    expect(t.index.getScanFolders()).toBeNull(); // le choix de dossiers enregistré n'est pas touché
+  });
+
+  it('scan ciblé sur un fichier : lui seul est indexé', async () => {
+    const t = await setup(['a/Heat.1995.mkv', 'a/Alien.1979.mkv']);
+    expect(t.indexer.start(['a/Heat.1995.mkv'])).toBe(true);
+    await t.indexer.idle();
+    expect(t.states()).toEqual({ 'a/Heat.1995.mkv': 'to_rename' });
+    expect(t.indexer.lastError).toBeNull();
+  });
+
+  it('scan ciblé : seuls les fichiers en attente du périmètre sont vérifiés', async () => {
+    const t = await setup(['a/A.1991.mkv', 'a/B.1992.mkv', 'b/C.1993.mkv'], { SCAN_BATCH: '1', SCAN_DRAIN: 'false' });
+    await t.run(); // un seul lot : A vérifié, B et C en attente
+    expect(t.indexer.start(['b'])).toBe(true);
+    await t.indexer.idle();
+    expect(t.states()).toEqual({ 'a/A.1991.mkv': 'to_rename', 'a/B.1992.mkv': 'pending', 'b/C.1993.mkv': 'to_rename' });
+  });
+
+  it('scan ciblé : un fichier du périmètre disparu en cours de route ne vide rien (lastError, pas de purge)', async () => {
+    const t = await setup(['a/Heat.1995.mkv', 'a/Alien.1979.mkv']);
+    await t.run();
+    await rm(path.join(t.root, 'a/Alien.1979.mkv'));
+    expect(t.indexer.start(['a/Alien.1979.mkv'])).toBe(true);
+    await t.indexer.idle();
+    expect(t.indexer.lastError).toMatch(/1 dossier/);
+    expect(Object.keys(t.states()).sort()).toEqual(['a/Alien.1979.mkv', 'a/Heat.1995.mkv']);
+  });
+
   it('expose la phase et les compteurs de progression', async () => {
     const t = await setup(['a/Heat.1995.mkv', 'a/Alien.1979.mkv']);
     expect(t.indexer.progress).toMatchObject({ phase: null, found: 0, toVerify: 0, startedAt: null });
@@ -632,6 +672,65 @@ describe('API /api/index', () => {
     // Les autres routes restent strictes : corps JSON vide refusé.
     const strict = await app.inject({ method: 'POST', url: '/api/index/ignore', headers: { 'content-type': 'application/json' }, payload: '' });
     expect(strict.statusCode).toBe(400);
+  });
+
+  it('scan ciblé { paths } : dossier ou fichier, 202 { started }, choix de dossiers inchangé ; chemins hors racine, absents ou non vidéo : 400', async () => {
+    const t = await appWith(['Series/A/Heat.1995.mkv', 'Series/B/Alien.1979.mkv', 'Series/B/notes.txt']);
+    const post = (payload: unknown) => app.inject({ method: 'POST', url: '/api/index/scan', payload: payload as object });
+    for (const paths of [[], ['../x'], ['/etc'], ['Series/absent'], ['Series/B/notes.txt'], ['Series/A', 'ghost'], [''], Array(101).fill('Series/A'), 'Series/A']) {
+      const res = await post({ paths });
+      expect(res.statusCode, JSON.stringify(paths)).toBe(400);
+    }
+    expect((await t.status()).running).toBe(false); // un chemin invalide refuse tout, rien ne démarre
+    expect((await post({ paths: ['Series/A'] })).json()).toEqual({ started: true });
+    expect((await post({ paths: ['Series/B/Alien.1979.mkv'] })).json()).toEqual({ started: false }); // déjà en cours
+    for (let i = 0; i < 200 && (await t.status()).running; i++) await new Promise((r) => setTimeout(r, 5));
+    expect((await t.status()).counts).toMatchObject({ to_rename: 1 });
+    expect((await post({ paths: ['Series/B/Alien.1979.mkv'] })).json()).toEqual({ started: true });
+    for (let i = 0; i < 200 && (await t.status()).running; i++) await new Promise((r) => setTimeout(r, 5));
+    expect((await t.status()).counts).toMatchObject({ to_rename: 2 });
+    expect((await app.inject({ url: '/api/index/folders' })).json().selected).toEqual([]);
+  });
+
+  it('GET/PUT /api/index/visible-libraries : bibliothèques de premier niveau, liste vide = tout, noms inconnus refusés', async () => {
+    await appWith(['Films/a.1990.mkv', 'Series/b/c.mkv']);
+    const get = async () => (await app.inject({ url: '/api/index/visible-libraries' })).json();
+    expect(await get()).toEqual({ available: ['Films', 'Series'], selected: [] });
+    const put = (libraries: unknown) => app.inject({ method: 'PUT', url: '/api/index/visible-libraries', payload: { libraries } as object });
+    expect((await put(['Series'])).json()).toEqual({ selected: ['Series'] });
+    expect(await get()).toEqual({ available: ['Films', 'Series'], selected: ['Series'] });
+    expect((await app.inject({ url: '/api/index/folders' })).json().selected).toEqual([]); // indépendant du choix de scan
+    for (const bad of [['Nope'], ['Series/b'], ['../x'], [''], Array(501).fill('Series')]) expect((await put(bad)).statusCode, JSON.stringify(bad)).toBe(400);
+    expect((await put([])).json()).toEqual({ selected: [] });
+    expect((await get()).selected).toEqual([]);
+  });
+
+  it('items et clean : `prefix` limite à un dossier ou à un fichier, sans casser l’appel sans prefix', async () => {
+    const t = await appWith(['Series/A/1.1991.mkv', 'Series/A 2/2.1992.mkv', 'Films/3.1993.mkv']);
+    await t.scan();
+    const items = async (q: string) => (await app.inject({ url: `/api/index/items?state=to_rename${q}` })).json().items.map((i: { source: string }) => i.source);
+    expect(await items('')).toHaveLength(3);
+    expect(await items('&prefix=Series')).toHaveLength(2);
+    expect(await items('&prefix=Series%2FA')).toEqual(['Series/A/1.1991.mkv']);
+    expect(await items('&prefix=Films%2F3.1993.mkv')).toEqual(['Films/3.1993.mkv']);
+    for (const q of ['prefix=', 'prefix=..%2Fx', 'prefix=a%2F%2Fb', 'prefix=%2Fabs']) {
+      expect((await app.inject({ url: `/api/index/items?state=to_rename&${q}` })).statusCode, q).toBe(400);
+      expect((await app.inject({ url: `/api/index/clean?${q}` })).statusCode, q).toBe(400);
+    }
+    expect((await app.inject({ url: '/api/index/clean?prefix=Series%2FA' })).json().items).toEqual([]);
+  });
+
+  it('changer l’association d’un dossier ne touche pas les fichiers de l’autre dossier au même titre', async () => {
+    const t = await appWith(['Series/T 1987/T.S01E01.mkv', 'Series/T 2003/T.S01E01.mkv']);
+    await t.scan();
+    const choice = { provider: 'tmdb', id: 'zz', title: 'T 2003', year: 2003, type: 'series' };
+    const res = await app.inject({ method: 'POST', url: '/api/rename/plan', payload: { files: ['Series/T 2003/T.S01E01.mkv'], choice } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().items).toHaveLength(1);
+    const ids = Object.fromEntries(
+      (await app.inject({ url: '/api/index/library' })).json().groups.map((g: { folder: string; id: string }) => [g.folder, g.id]),
+    );
+    expect(ids).toEqual({ 'Series/T 1987': 'x1', 'Series/T 2003': 'zz' });
   });
 
   it('fermeture du serveur en plein run : le run finit avant la fermeture de la base, sans erreur', async () => {

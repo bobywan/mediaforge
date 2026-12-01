@@ -74,14 +74,14 @@ export function registerMediaRoutes(app: FastifyInstance, mediaRoot: string, min
   );
 
   // Lot : `paths` (tout est validé avant de démarrer : un seul chemin invalide refuse tout le lot) ou `fromIndex` (tous les fichiers à nettoyer de l'index ;
-  // un fichier disparu depuis devient une erreur de son élément, pas un refus du lot).
-  app.post<{ Body: { paths?: string[]; fromIndex?: boolean } }>(
+  // un fichier disparu depuis devient une erreur de son élément, pas un refus du lot). `prefix` (avec `fromIndex`) : seulement sous ce dossier.
+  app.post<{ Body: { paths?: string[]; fromIndex?: boolean; prefix?: string } }>(
     '/api/media/strip-quebec/batch',
     {
       schema: {
         body: {
           type: 'object',
-          properties: { paths: { type: 'array', minItems: 1, maxItems: 1000, items: relPath }, fromIndex: { type: 'boolean' } },
+          properties: { paths: { type: 'array', minItems: 1, maxItems: 1000, items: relPath }, fromIndex: { type: 'boolean' }, prefix: relPath },
         },
       },
     },
@@ -89,7 +89,9 @@ export function registerMediaRoutes(app: FastifyInstance, mediaRoot: string, min
       const { fromIndex } = request.body;
       if ((request.body.paths === undefined) === (fromIndex !== true)) return reply.code(400).send({ error: 'Fournir exactement un de `paths` ou `fromIndex: true`.' });
       if (fromIndex && !index) return reply.code(503).send({ error: 'Index de la bibliothèque indisponible : aucune base de données configurée.' });
-      const paths = fromIndex ? index!.cleanPaths() : [...new Set(request.body.paths)];
+      const { prefix } = request.body; // avec `fromIndex` seulement : restreint le lot à un dossier (ou un fichier)
+      if (fromIndex && prefix !== undefined && !isRelPath(prefix)) return reply.code(400).send({ error: 'Chemin invalide.' });
+      const paths = fromIndex ? index!.cleanPaths(prefix) : [...new Set(request.body.paths)];
       if (paths.length === 0) return { started: false, total: 0 };
       try {
         if (!fromIndex) for (const p of paths) await resolveVideo(mediaRoot, p);

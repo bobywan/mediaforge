@@ -2,8 +2,9 @@ import path from 'node:path';
 import type { MediaMatch, ProviderId } from '../api/provider.js';
 import type { ProviderRegistry } from '../api/registry.js';
 import type { Config } from '../config/env.js';
-import { LibraryPathError } from '../core/library.js';
+import { cardFolder, LibraryPathError } from '../core/library.js';
 import { buildDestination } from '../core/namer.js';
+import { parseFilename } from '../core/parser/parseFilename.js';
 import { pathExists, resolveNewPath } from '../core/rename.js';
 import { matchFilename, originalLanguageOf, type Logger, type SearchCache } from './matchService.js';
 
@@ -50,7 +51,10 @@ async function planOne(
   cache: SearchCache,
   forced?: MediaMatch,
 ): Promise<{ item: PlanItem; transient: boolean }> {
-  const outcome = await matchFilename(registry, path.posix.basename(source), requested, log, cache, forced);
+  // Le nom du dossier de la carte (`Series/Les Tortues Ninja 2003`) porte souvent l'année que le nom du fichier n'a pas ; un fichier sans dossier n'a pas d'indice.
+  const { folder } = cardFolder(source);
+  const yearHint = folder === source ? undefined : parseFilename(path.posix.basename(folder)).year;
+  const outcome = await matchFilename(registry, path.posix.basename(source), requested, log, cache, forced, yearHint);
   const transient = outcome.transient === true || outcome.error?.status === 502;
   if (outcome.error) return { item: { source, status: 'error', message: outcome.error.message }, transient };
   const best = outcome.matches[0];

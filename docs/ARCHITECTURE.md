@@ -103,14 +103,16 @@ Une VFQ sans titre n'est jamais détectée (le code ISO ne distingue pas fr-CA d
 
 ### Index de la bibliothèque (`libraryIndex.ts`, `indexer.ts`)
 
-Table `files(path PK, size, mtime, state, destination, match_json, message, fmt_hash, checked_at, original_language, tracks_to_remove, probed_at, probe_detection)` ; index `files_state_path` et `files_clean` (partiel : `tracks_to_remove > 0`). Autres tables dans le même fichier : `settings(key, value)` (dossiers choisis, clé `scan_folders`), `batch_errors(kind, path, message, at)`, `probes`, `api_cache`, `provider_quota`. Les colonnes ajoutées après coup sont créées à l'ouverture (`EXTRA_COLUMNS`) : migration sans outil externe.
+Table `files(path PK, size, mtime, state, destination, match_json, message, fmt_hash, checked_at, original_language, tracks_to_remove, probed_at, probe_detection)` ; index `files_state_path` et `files_clean` (partiel : `tracks_to_remove > 0`). Autres tables dans le même fichier : `settings(key, value)` (dossiers choisis, clé `scan_folders` ; bibliothèques affichées, clé `visible_libraries`), `batch_errors(kind, path, message, at)`, `probes`, `api_cache`, `provider_quota`. Les colonnes ajoutées après coup sont créées à l'ouverture (`EXTRA_COLUMNS`) : migration sans outil externe.
 
 États : `pending`, `ok`, `to_rename`, `no_match`, `conflict`, `duplicate`, `ignored`.
 
-**Un scan (`Indexer.run`)** : un seul à la fois, lancé par `POST /api/index/scan` ou par le minuteur (`SCAN_INTERVAL_MINUTES`, premier passage ~10 s après le démarrage).
+**Clé de carte = dossier du NAS** : l'arborescence de `MEDIA_ROOT` est respectée. `cardFolder(path)` (`core/library.ts`) donne `folder` = premier dossier sous la bibliothèque (dossier de premier niveau) et `library` = premier segment : `Series/Les Tortues Ninja 2003/Season 01/x.mkv` -> `Series/Les Tortues Ninja 2003` / `Series`. Un fichier posé à la racine d'une bibliothèque (`Films/X (1997).mkv`) est sa propre carte (`folder` = son chemin) ; à la racine de `MEDIA_ROOT`, `library` vaut `''`. `groups()` produit un groupe par (fournisseur, id, `folder`) : deux dossiers associés au même titre restent deux cartes. `groupFiles` / `groupDetails` prennent `(provider, id, folder)`. Un renommage avec `choice` n'écrit que les fichiers listés dans `files` : changer l'association d'une carte ne touche pas l'autre dossier.
+
+**Un scan (`Indexer.run`)** : un seul à la fois, lancé par `POST /api/index/scan` ou par le minuteur (`SCAN_INTERVAL_MINUTES`, premier passage ~10 s après le démarrage). **Scan ciblé** : `POST /api/index/scan` avec `{ paths }` (1 à 100 dossiers ou fichiers vidéo, validés par `Indexer.resolveTargets` avant de démarrer) ne parcourt que ces chemins (`start(paths)`), sans modifier le choix de dossiers enregistré ; `purge`, `pending`, `countPending/countTooRecent` et `unprobed` sont restreints au périmètre (`scopeSql` : égal au chemin ou sous `chemin/`), donc rien hors périmètre n'est purgé, vérifié ni sondé.
 
 1. `scanning` : parcours de chaque dossier (`scanFolders()` = choix de l'interface en base, sinon `SCAN_FOLDERS`, sinon toute la racine). `LibraryIndex.touch` : une ligne reste inchangée si **taille, date (ms) et hash du format** sont identiques ; sinon elle repasse `pending` (en gardant la sonde seulement si taille et date n'ont pas changé). Un dossier illisible est loggé et ignoré (`lastError`).
-2. Purge : `purge(seen)` supprime les lignes absentes, **seulement si le parcours est complet, sans dossier ignoré, et si au moins un fichier a été vu**. Conséquence : restreindre les dossiers scannés retire de l'index les fichiers des autres dossiers.
+2. Purge : `purge(seen, within?)` supprime les lignes absentes, **seulement si le parcours est complet, sans dossier ignoré, et si au moins un fichier a été vu**. Conséquence : restreindre les dossiers scannés retire de l'index les fichiers des autres dossiers.
 3. `verifying` : fichiers `pending` par lots de `SCAN_BATCH` (un lot = un commit). `planFiles` -> `toResult` ; `resolve` écrit les verdicts puis recalcule les doublons. Avec `SCAN_DRAIN=true` les lots s'enchaînent ; arrêt à la première erreur passagère d'un fournisseur (les fichiers restent `pending`, jamais `no_match`). Les fichiers modifiés depuis moins de `SCAN_MIN_AGE_MINUTES` (seuil fixé au début du run) restent `pending`.
 4. `probing` : `ffprobe` un fichier à la fois sur les fichiers vérifiés sans sonde à jour (`probed_at` nul ou autre `DETECTION_VERSION`). Le résultat est `tracks_to_remove`. ffprobe absent : arrêt de la phase et `lastError`. Sonde en échec : `null`, non retentée avant modification du fichier.
 
@@ -120,11 +122,11 @@ Table `files(path PK, size, mtime, state, destination, match_json, message, fmt_
 
 **Renommage = nom seulement** (depuis `#4`) : la destination garde le dossier de la source (`dirname(source)` + nom du gabarit), le fichier n'est plus déplacé ; la variable `RENAME_KEEP_FOLDER` n'existe plus. Le hash de format (`fmtHash`) inclut `movieFormat`, `episodeFormat` et la constante `'keep'` : changer l'un des trois re-vérifie tout.
 
-Autres opérations de l'index : `forget(paths)` (après renommage), `restat` (après retrait), `setIgnored`, `cleanPaths/listClean/cleanCounts`, `replaceErrors/addError/listErrors/dismissErrors/errorCounts`, `getScanFolders/setScanFolders`.
+Autres opérations de l'index : `forget(paths)` (après renommage), `restat` (après retrait), `setIgnored`, `cleanPaths/listClean/cleanCounts`, `replaceErrors/addError/listErrors/dismissErrors/errorCounts`, `getScanFolders/setScanFolders`, `getVisibleLibraries/setVisibleLibraries`. `list`, `listClean` et `cleanPaths` acceptent un `prefix` (dossier ou fichier).
 
 ### Plan de renommage (`planService.ts`)
 
-`planFiles(registry, config, files, requested, log)` : concurrence 4, `matchFilename` sur le nom de base, puis `detectConflicts` (déjà identique = `unchanged`, destination existante ou prise dans le lot = `conflict`). Refus (`error`) : nom d'épisode apparié à un film, gabarit d'épisode invalide ; `no-match` : aucune correspondance, ou série sans numéro d'épisode. `REVIEW_THRESHOLD = 0,6` sépare `ready` de `review`. `transient` signale les échecs de fournisseur.
+`planFiles(registry, config, files, requested, log)` : concurrence 4, `matchFilename` sur le nom de base (l'année du dossier de la carte, ex. `Les Tortues Ninja 2003`, sert d'indice `yearHint` quand le nom du fichier n'en a pas ; l'année du fichier l'emporte ; pas d'appel réseau en plus, le cache de recherche est clé sur la requête), puis `detectConflicts` (déjà identique = `unchanged`, destination existante ou prise dans le lot = `conflict`). Refus (`error`) : nom d'épisode apparié à un film, gabarit d'épisode invalide ; `no-match` : aucune correspondance, ou série sans numéro d'épisode. `REVIEW_THRESHOLD = 0,6` sépare `ready` de `review`. `transient` signale les échecs de fournisseur.
 
 ### Autres services
 
@@ -145,24 +147,27 @@ Autres opérations de l'index : `forget(paths)` (après renommage), `restat` (ap
 | `GET /api/library?path=` | library.ts | contenu d'un dossier |
 | `GET /api/library/scan?path&cursor&limit` | library.ts | fichiers vidéo, paginé |
 | `POST /api/analysis`, `GET /api/analysis?after=`, `POST /api/analysis/stop` | analysis.ts | analyse en arrière-plan |
-| `POST /api/index/scan` | libraryIndex.ts | 202 `{ started }` |
+| `POST /api/index/scan` | libraryIndex.ts | 202 `{ started }` ; corps optionnel `{ paths }` = scan ciblé (400 si un chemin est hors racine, absent ou non vidéo) |
 | `GET /api/index/status` | idem | compteurs par état, `clean`, `errors`, phase et progression |
-| `GET /api/index/items?state&cursor&limit` | idem | page par état |
+| `GET /api/index/items?state&cursor&limit&prefix?` | idem | page par état, `prefix` = dossier ou fichier |
+| `GET /api/index/library` | idem | un groupe par carte `{ ...match, files, lowest, folder, library, states }` |
+| `GET /api/index/library/files`, `/library/episodes` `?provider&id&folder` | idem | fichiers d'une carte (`folder` obligatoire) |
+| `GET/PUT /api/index/visible-libraries` | idem | `{ available, selected }` / `{ libraries }` ; préférence d'affichage, liste vide = toutes, ne filtre aucune route |
 | `GET/PUT /api/index/folders` | idem | dossiers scannables et choisis (liste vide = tout) |
 | `POST /api/index/ignore`, `/unignore` | idem | `{ paths }` |
-| `GET /api/index/clean` | idem | fichiers à nettoyer |
+| `GET /api/index/clean?cursor&limit&prefix?` | idem | fichiers à nettoyer |
 | `GET /api/index/errors`, `POST /api/index/errors/dismiss` | idem | erreurs des lots |
 | `GET /api/media/tracks?path=` | media.ts | pistes d'un fichier |
 | `POST /api/media/strip-quebec` | media.ts | retrait unitaire (`dryRun` possible) |
-| `POST /api/media/strip-quebec/batch`, `GET` idem, `POST .../cancel` | media.ts | retrait en lot (`paths` ou `fromIndex`) |
+| `POST /api/media/strip-quebec/batch`, `GET` idem, `POST .../cancel` | media.ts | retrait en lot (`paths`, ou `fromIndex` avec `prefix` optionnel) |
 | `POST /api/rename/plan` | rename.ts | `{ files, provider? }` (1 à 500 fichiers) |
 | `POST /api/rename/apply` | rename.ts | `{ operations: [{ from, to }] }` ; oublie les lignes d'index touchées, remplace les erreurs `rename` |
 
-Les noms `strip-quebec*` sont historiques (à l'origine seul l'audio VFQ était retiré) et conservés. Les POST sans corps utile (`/api/index/scan`, `/analysis/stop`, `/batch/cancel`, `/errors/dismiss`) vivent dans un contexte Fastify isolé qui ignore le corps, pour accepter `Content-Type: application/json` vide. Les messages d'erreur ne contiennent jamais de chemin absolu du serveur.
+Les noms `strip-quebec*` sont historiques (à l'origine seul l'audio VFQ était retiré) et conservés. Les POST sans corps utile (`/analysis/stop`, `/batch/cancel`, `/errors/dismiss`) vivent dans un contexte Fastify isolé qui ignore le corps, pour accepter `Content-Type: application/json` vide ; `/api/index/scan` y vit aussi mais lit un corps JSON optionnel (vide accepté, JSON invalide = 400). Les messages d'erreur ne contiennent jamais de chemin absolu du serveur.
 
 ## Interface (`public/index.html`)
 
-Un fichier, JS sans framework, cinq vues sélectionnées par hash plus la page d'un titre (`#title/<fournisseur>/<id>`, route `GET /api/index/library/episodes`) : **Bibliothèque** (`home` : grille d'affiches filtrable), **Scanner** (`data-view="scan"` : bouton de scan, progression par phase, compteurs, choix des dossiers enregistré par `PUT /api/index/folders`), **Nettoyer** (`clean` : liste des fichiers à nettoyer, retrait en lot avec progression et annulation, erreurs réessayables), **Renommer** (`rename` : listes issues de l'index, choix du fournisseur, plan, confirmation, application, bouton « Annuler le dernier renommage », erreurs). **Réglages** (`settings`) affiche l'état des fournisseurs (`/api/providers`), le vidage du cache et la version (comparée à la dernière release GitHub). Les actions irréversibles passent par une boîte de confirmation (`ask`). Style : `docs/DESIGN.md`.
+Un fichier, JS sans framework, cinq vues sélectionnées par hash plus la page d'une carte (`#title/<fournisseur>/<id>/<dossier encodé>`, route `GET /api/index/library/episodes?provider&id&folder` ; un hash mal formé ou incomplet ouvre l'accueil) : **Bibliothèque** (`home` ou `home/<bibliothèque>` : grille d'affiches, une par dossier, filtrable ; le filtre est dans le hash et le bouton « Retour » de la fiche y revient), **Scanner** (`data-view="scan"` : bouton de scan, progression par phase, compteurs, arbre de dossiers et fichiers à scanner par `POST /api/index/scan { paths }` lu avec `GET /api/library?path=` niveau par niveau, choix des dossiers des scans automatiques enregistré par `PUT /api/index/folders` ; les boutons « Scanner cette bibliothèque », « Scanner ce dossier » et « Rescanner » passent par la même fonction `startScan`, qui signale `started: false` et les 400), **Nettoyer** (`clean` : liste des fichiers à nettoyer, limitée par un périmètre bibliothèque ou dossier envoyé en `prefix` ; avec un périmètre la liste est chargée en entier et les compteurs sont calculés côté client, ceux de `/api/index/clean` étant globaux, retrait en lot avec progression et annulation, erreurs réessayables), **Renommer** (`rename` : listes issues de l'index, même périmètre (`prefix`), choix du fournisseur, plan, confirmation, application, bouton « Annuler le dernier renommage », erreurs). **Réglages** (`settings`) choisit les bibliothèques affichées dans la barre latérale (`GET/PUT /api/index/visible-libraries`, aucune coche = toutes ; la barre latérale seule est filtrée), affiche l'état des fournisseurs (`/api/providers`), le vidage du cache et la version (comparée à la dernière release GitHub). Les actions irréversibles passent par une boîte de confirmation (`ask`). Style : `docs/DESIGN.md`.
 
 ## Configuration
 

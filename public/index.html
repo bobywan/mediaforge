@@ -13,14 +13,14 @@
       --on: #e2e2e8; --on-var: #d6c4ad; --outline: #9e8e7a; --outline-var: #514534;
       --primary: #ffbd49; --on-primary: #281900; --primary-c: #e5a00d; --secondary: #4edea3; --err: #ffb4ab; --err-c: #93000a; --on-err-c: #ffdad6;
       --font: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-      --nav-h: 56px; --tabs: 64px; color-scheme: dark;
+      --nav-h: 56px; --tabs: 64px; --side: clamp(240px, 22vw, 288px); color-scheme: dark;
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     html { scroll-padding-top: 160px; }
     body { margin: 0; font: 400 16px/1.5 var(--font); background: var(--bg); color: var(--on); padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; }
     h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
-    h1 { font-size: 28px; } h2 { font-size: 20px; } h3 { font-size: 16px; }
+    h1 { font-size: clamp(26px, 2.2vw + 14px, 36px); overflow-wrap: anywhere; } h2 { font-size: 20px; } h3 { font-size: 16px; }
     p { margin: 0; }
     a { color: var(--primary); }
     .muted { color: var(--on-var); font-size: 14px; }
@@ -51,9 +51,12 @@
     input[type=text]:focus, input[type=search]:focus, select:focus { border-color: var(--primary); }
     input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--primary); cursor: pointer; }
     label.cb { display: inline-grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
-    #folderList { gap: 0 12px; }
-    #folderList label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+    #folderList, #visList { gap: 0 12px; }
+    #folderList label, #visList label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    /* Pastilles de saisons : une seule ligne qui défile, sans barre de page. */
+    .chips.scroll { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: thin; padding-bottom: 6px; }
+    .chips.scroll .chip { flex: none; scroll-snap-align: start; }
     .chip { min-height: 44px; padding: 8px 16px; border-radius: 22px; border: 1px solid var(--outline-var); background: var(--s); color: var(--on); font: inherit; font-size: 14px; cursor: pointer; }
     .chip:hover { background: var(--s-high); }
     .chip[aria-pressed=true] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 700; }
@@ -68,14 +71,14 @@
     .brand b { color: var(--primary); }
     .brand .i { width: 28px; height: 28px; }
     .brand span { display: none; }
-    #searchForm { flex: 1; max-width: 420px; position: relative; }
+    #searchForm { flex: 1 1 0; min-width: 0; max-width: 420px; position: relative; }
     #searchForm .i { position: absolute; left: 12px; top: 12px; width: 20px; height: 20px; color: var(--outline); pointer-events: none; }
-    #libQ { width: 100%; padding-left: 40px; background: var(--s-low); border-color: var(--s-highest); }
-    #pills { display: none; gap: 8px; align-items: center; margin-left: auto; }
+    #libQ { width: 100%; padding-left: 40px; text-overflow: ellipsis; background: var(--s-low); border-color: var(--s-highest); }
+    #pills { display: none; gap: 8px; align-items: center; margin-left: auto; min-width: 0; flex: 0 1 auto; }
     #pills .badge { font-size: 13px; }
     #side { display: none; }
     #tabs { position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; height: calc(var(--tabs) + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); display: grid; grid-template-columns: repeat(5, 1fr); background: var(--s-low); border-top: 1px solid var(--s-high); }
-    .tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0; background: transparent; color: var(--on-var); font: inherit; font-size: 11px; cursor: pointer; }
+    .tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 48px; padding: 4px 1px; border: 0; background: transparent; color: var(--on-var); font: inherit; font-size: clamp(10px, 2.9vw, 12px); white-space: nowrap; cursor: pointer; }
     .tab[aria-current=page] { color: var(--primary); box-shadow: inset 0 2px 0 var(--primary); }
     .tab .n { position: absolute; top: 4px; left: 50%; margin-left: 6px; background: var(--primary); color: var(--on-primary); font-weight: 700; font-size: 11px; min-width: 18px; line-height: 18px; }
     #activity { position: sticky; top: var(--nav-h); z-index: 50; display: flex; flex-direction: column; gap: 8px; padding: 0 16px; }
@@ -127,7 +130,7 @@
     a.stat:hover { background: var(--s-high); }
     a.stat::after { content: " →"; }
     .stat.hot { border-bottom-color: var(--primary); } .stat.hot b { color: var(--primary); }
-    .tbl { background: var(--s); border: 1px solid var(--s-high); border-radius: 12px; overflow: auto; }
+    .tbl { background: var(--s); border: 1px solid var(--s-high); border-radius: 12px; overflow: auto; container: tb / inline-size; } /* sous 700 px de large le tableau devient des cartes (voir @container) */
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 0 16px; border-bottom: 1px solid var(--s-high); font-size: 14px; }
     th { position: sticky; top: 0; z-index: 1; background: var(--s-low); color: var(--on-var); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; height: 40px; white-space: nowrap; }
@@ -154,7 +157,7 @@
     #cleanTbl td.mono { min-width: 220px; }
 
     /* Grille d'affiches (accueil et fenêtre d'association) */
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(130px, 12vw, 190px), 1fr)); gap: clamp(12px, 1.2vw, 20px); }
     .pc { position: relative; display: block; color: var(--on); text-decoration: none; background: var(--s-low); border: 1px solid var(--s-high); border-radius: 8px; overflow: hidden; }
     .pc:hover { border-color: var(--primary); }
     .poster, .noimg { aspect-ratio: 2 / 3; width: 100%; background: var(--s-high); display: grid; place-items: center; color: var(--outline); }
@@ -164,20 +167,28 @@
     .tags .badge { background: rgba(17, 19, 23, .9); }
     .tags .badge.bad { background: var(--err-c); }
     .pc .info { padding: 8px 12px 12px; }
-    .pc .info b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pc .info span { display: block; font-size: 13px; color: var(--on-var); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pc .info b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    .pc .info span { display: block; font-size: 13px; color: var(--on-var); overflow-wrap: anywhere; }
+    .pc .info .dirn { margin-top: 2px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; color: var(--primary); }
     .filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
     .filters select { display: none; }
     #homeStats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .stat { min-width: 0; overflow-wrap: anywhere; }
+    .scopebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+    .scopebar select { flex: 1 1 220px; max-width: 100%; text-overflow: ellipsis; }
     .bar { position: sticky; bottom: calc(var(--tabs) + env(safe-area-inset-bottom, 0px) + 8px); z-index: 30; margin-top: 16px; padding: 8px 12px; background: rgba(30, 32, 36, .96); backdrop-filter: blur(8px); border: 1px solid var(--outline-var); border-radius: 12px; }
     .bar .btn { padding: 8px 14px; font-size: 14px; }
     #libBar { position: static; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: transparent; border: 0; padding: 0; }
 
     /* Fenêtre d'association */
     #matchDlg { max-width: min(920px, calc(100vw - 16px)); }
-    #matchDlg .srch { display: flex; gap: 8px; }
-    #matchDlg .srch input { flex: 1; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+    #trkDlg { max-width: min(760px, calc(100vw - 16px)); }
+    .busy { display: flex; align-items: center; gap: 12px; }
+    .busy .pb { flex: 1; margin: 0; }
+    #matchDlg[aria-busy=true] .cards { opacity: .5; }
+    #matchDlg .srch { display: flex; flex-wrap: wrap; gap: 8px; }
+    #matchDlg .srch input { flex: 1 1 200px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: 12px; }
     .mcard { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--outline-var); border-radius: 8px; background: var(--s-low); font-size: 14px; }
     .mcard.cur { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
     .mcard img, .mcard .noimg { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; }
@@ -192,6 +203,19 @@
     .list .row .size { color: var(--on-var); white-space: nowrap; }
     .list .dir { flex: 1; text-align: left; background: none; border: 0; font: inherit; min-height: 44px; cursor: pointer; padding: 0; color: var(--on); }
     .list .dir::before { content: "▸ "; color: var(--primary); }
+    /* Arbre de scan : treeitem au clavier (voir buildTree) ; le focus se voit sur la ligne, pas sur tout le sous-arbre. */
+    .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+    .tree { max-height: 420px; overflow: auto; border: 1px solid var(--s-high); border-radius: 12px; background: var(--s-low); }
+    .tree ul { margin-left: 22px; border-left: 1px solid var(--s-high); }
+    .tree li { outline: none; }
+    .tree .trow { display: flex; align-items: center; gap: 4px; min-height: 44px; padding-right: 12px; border-radius: 8px; cursor: pointer; }
+    .tree .trow:hover { background: var(--s-high); }
+    .tree li:focus-visible > .trow { outline: 2px solid var(--primary); outline-offset: -2px; }
+    .tree .chev { display: inline-block; width: 18px; flex: none; text-align: center; color: var(--primary); transition: transform .1s; }
+    .tree li[aria-expanded=true] > .trow .chev { transform: rotate(90deg); }
+    .tree .tn { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+    .tree .tsize { color: var(--on-var); font-size: 13px; white-space: nowrap; }
+    .tree .tmsg { padding: 8px 16px; font-size: 14px; color: var(--on-var); }
     .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; font-size: 14px; }
     .crumbs .btn { padding: 0 8px; min-height: 44px; }
     .crumbs span { color: var(--outline); }
@@ -211,20 +235,24 @@
     .back { margin-left: -12px; }
     .thero { position: relative; overflow: hidden; border-radius: 12px; background: var(--s-low); border: 1px solid var(--s-high); }
     .thero .bg { position: absolute; inset: -24px; background-size: cover; background-position: center; filter: blur(28px) saturate(1.3); opacity: .35; }
-    .thero .in { position: relative; display: grid; grid-template-columns: 112px 1fr; gap: 16px; align-items: end; padding: 16px; }
+    .thero .in { position: relative; display: grid; grid-template-columns: clamp(96px, 16vw, 200px) minmax(0, 1fr); gap: clamp(16px, 2.4vw, 24px); align-items: end; padding: clamp(16px, 3vw, 32px); }
     .thero .poster { border-radius: 8px; overflow: hidden; border: 1px solid var(--outline-var); }
-    .thero h1 { font-size: 24px; }
+    .thero h1 { font-size: clamp(22px, 2.6vw + 8px, 36px); }
     .thero h1 small { font-size: .7em; font-weight: 400; color: var(--on-var); }
     .thero .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
     .thero .actions { grid-column: 1 / -1; margin-top: 0; }
-    .tbody { display: grid; gap: 16px; margin-top: 16px; }
-    .eps { display: grid; gap: 8px; margin-top: 12px; }
+    .tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+    .eps { display: grid; gap: 8px; margin-top: 12px; container: eps / inline-size; }
+    .ep > * { min-width: 0; }
+    .ep .acts { display: flex; flex-wrap: wrap; gap: 8px; }
     .ep { display: grid; gap: 8px; padding: 12px; background: var(--s); border: 1px solid var(--s-high); border-left: 3px solid var(--s-highest); border-radius: 8px; }
     .ep.warn { border-left-color: var(--primary); }
     .ep.sel { background: var(--s-high); }
+    .ep b { overflow-wrap: anywhere; }
     .ep .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
     .ep .dest { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
     .ep .dest s { color: var(--outline); } .ep .dest .to { color: var(--secondary); }
+    .ep .dest .mono { color: var(--on-var); }
     .trk { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding: 8px 12px; border-radius: 8px; background: var(--s-low); font-size: 14px; }
     .trk.q { background: rgba(147, 0, 10, .3); }
     .trk small { grid-column: 1 / -1; color: var(--on-var); font-size: 12px; overflow-wrap: anywhere; }
@@ -234,22 +262,22 @@
     .prov .tile { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--s-high); color: var(--primary); font-weight: 700; }
     .prov .txt { flex: 1 1 200px; min-width: 0; }
     #provList { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
-    .two { display: grid; gap: 16px; }
+    .two { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
 
     /* Boîtes de dialogue */
-    dialog { border: 1px solid var(--outline-var); border-radius: 16px; padding: 24px 16px; max-width: min(640px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; width: 100%; background: var(--s); color: var(--on); }
+    dialog { border: 1px solid var(--outline-var); border-radius: 16px; padding: 24px 16px; max-width: min(640px, calc(100vw - 16px)); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow: auto; width: 100%; background: var(--s); color: var(--on); }
     dialog::backdrop { background: rgba(0, 0, 0, .72); }
     dialog > * + *, dialog form > * + * { margin-top: 16px; }
     dialog .actions { justify-content: flex-end; }
     #dlgB > * + * { margin-top: 8px; }
 
-    /* Tableaux en cartes empilées sur mobile */
-    @media (max-width: 767px) {
+    /* Tableaux en cartes empilées dès que leur conteneur (et non la fenêtre) est étroit */
+    @container tb (max-width: 700px) {
       .rt { min-width: 0 !important; }
       .rt, .rt tbody { display: block; }
       .rt thead { display: none; }
-      .rt tr { display: grid; grid-template-columns: 44px 1fr; gap: 2px 8px; padding: 8px; border-bottom: 1px solid var(--s-high); }
-      .rt.nocb tr { grid-template-columns: 1fr; padding: 8px 12px; }
+      .rt tr { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 2px 8px; padding: 8px; border-bottom: 1px solid var(--s-high); }
+      .rt.nocb tr { grid-template-columns: minmax(0, 1fr); padding: 8px 12px; }
       .rt td { display: block; border: 0; padding: 0 !important; height: auto !important; text-align: left; grid-column: 2; overflow-wrap: anywhere; }
       .rt.nocb td { grid-column: 1; }
       .rt td.pad0 { grid-column: 1; grid-row: 1 / span 6; width: auto; }
@@ -257,6 +285,14 @@
       .rt tr.fold td.pad0 { grid-row: 1; }
       .rt tr.fold td[colspan] { grid-column: 2; }
       .rt td.num { text-align: left; }
+      .rt td:not(.pad0):empty { display: none; }
+    }
+    /* Une ligne de fichier : texte puis actions à droite dès que la liste est assez large */
+    @container eps (min-width: 560px) {
+      .ep { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+      .ep .acts { justify-content: flex-end; max-width: 300px; }
+    }
+    @media (max-width: 767px) {
       .stat { padding: 8px 12px; font-size: 11px; } .stat b { font-size: 24px; }
       .filters { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
       .filters .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
@@ -267,37 +303,37 @@
       .btn.mini { min-height: 44px; }
     }
     @media (min-width: 768px) {
-      h1 { font-size: 36px; }
       .brand span { display: inline; }
-      #pills { display: flex; }
       main { padding: 24px 24px 48px; } #activity { padding: 0 24px; }
-      .grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
       .card { padding: 24px; } dialog { padding: 24px; }
-      .thero .in { grid-template-columns: 200px 1fr; gap: 24px; padding: 32px; }
-      .thero h1 { font-size: 36px; }
-      .thero .actions { grid-column: 2; }
-      .ep { grid-template-columns: 1fr auto; align-items: center; }
     }
+    @media (min-width: 1100px) { #pills { display: flex; } }
     @media (min-width: 1024px) {
       :root { --tabs: 0px; }
       body { padding-bottom: 0; }
       #tabs { display: none; }
-      #side { display: flex; flex-direction: column; position: fixed; z-index: 40; top: var(--nav-h); bottom: 0; left: 0; width: 280px; padding: 16px 12px; background: var(--s-low); border-right: 1px solid var(--s-high); overflow-y: auto; }
-      #side ul { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 4px; }
+      #side { display: flex; flex-direction: column; position: fixed; z-index: 40; top: var(--nav-h); bottom: 0; left: 0; width: var(--side); padding: 16px 12px; background: var(--s-low); border-right: 1px solid var(--s-high); overflow-y: auto; overflow-x: hidden; }
+      #side ul { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
       #side .sec { padding: 0 12px; margin: 8px 0; color: var(--outline); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-      .side-i { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--on); font: inherit; text-align: left; cursor: pointer; }
-      .side-i span.t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #libNav li { position: relative; }
+      /* Le bouton de scan remplace le compteur au survol, au focus et sur la bibliothèque ouverte : le compteur reste lisible le reste du temps. */
+      .side-scan { position: absolute; right: 0; top: 0; width: 44px; padding: 0; color: var(--on); background: var(--s-highest); opacity: 0; pointer-events: none; }
+      #libNav li:hover .side-scan, #libNav li:focus-within .side-scan, #libNav li:has([aria-current=page]) .side-scan { opacity: 1; pointer-events: auto; }
+      .side-i { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--on); font: inherit; text-align: left; cursor: pointer; }
+      .side-i span.t { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+      .side-i .n { flex: none; }
       .side-i:hover { background: var(--s-high); }
       .side-i[aria-current=page] { background: var(--primary); color: var(--on-primary); font-weight: 700; }
       .side-i[aria-current=page] .n { background: var(--on-primary); color: var(--primary); }
       #side .foot { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--s-high); }
       #side .foot ul { margin-bottom: 8px; }
       #ver { padding: 0 12px; }
-      .shell { padding-left: 280px; }
-      main { padding: 32px 32px 48px; } #activity { padding: 0 32px; margin-left: 280px; } /* à droite de la barre latérale fixe */
-      .tbody { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+      .shell { padding-left: var(--side); }
+      main { padding: 32px 32px 48px; } #activity { padding: 0 32px; margin-left: var(--side); } /* à droite de la barre latérale fixe */
+    }
+    @media (min-width: 1280px) {
+      .tbody { grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 380px); align-items: start; }
       #insp { position: sticky; top: calc(var(--nav-h) + 16px); }
-      .two { grid-template-columns: 1fr 1fr; align-items: start; }
     }
     @media (max-width: 1023px) { .filters select { display: block; } }
     @media (pointer: coarse) { .btn.mini { min-height: 44px; } }
@@ -323,7 +359,7 @@
 <a class="skip" id="skip" href="#main">Aller au contenu</a>
 <header id="top">
   <a class="brand" href="#home" aria-label="MediaForge, accueil"><svg class="i" aria-hidden="true"><use href="#i-logo"/></svg><span>Media<b>Forge</b></span></a>
-  <form id="searchForm" role="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="libQ" type="search" placeholder="Rechercher un titre ou un dossier" aria-label="Rechercher dans la bibliothèque"></form>
+  <form id="searchForm" role="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="libQ" type="search" placeholder="Rechercher un titre" aria-label="Rechercher un titre ou un dossier dans la bibliothèque"></form>
   <div id="pills" aria-hidden="true"></div>
 </header>
 <div id="activity" role="group" aria-label="Tâches en cours"></div>
@@ -349,6 +385,7 @@
 <div class="col">
 <main id="main" tabindex="-1">
   <div id="fatal" class="note" role="alert" hidden></div>
+  <div id="gmsg" class="note" role="status" hidden></div>
   <div id="noIdx" class="note" role="alert" hidden><b>Index de la bibliothèque indisponible.</b> Aucune base de données n'est configurée sur le serveur : le scan, le nettoyage et le renommage depuis l'index ne fonctionnent pas.</div>
 
   <header class="phead" id="pageHead">
@@ -364,6 +401,7 @@
       <div class="chips" id="libChips" role="group" aria-label="Filtrer la bibliothèque"></div>
       <label class="sr" for="libDir">Dossier</label><select id="libDir"></select>
     </div>
+    <div class="actions" id="libScanBar" hidden><button class="btn" id="libScan"></button></div>
     <div class="grid" id="libGrid"></div>
     <div class="card empty" id="libEmpty" hidden>
       <h2>Aucun titre pour l'instant</h2>
@@ -390,8 +428,15 @@
       <p class="muted" id="scanLast"></p>
     </div>
     <div class="card">
+      <h2>Scanner des dossiers ou des fichiers précis</h2>
+      <p class="muted">Déroule les dossiers, coche ce que tu veux relire, puis lance le scan de la sélection : le reste de la bibliothèque n'est ni parcouru ni modifié. Au clavier : flèches pour se déplacer, droite et gauche pour dérouler, espace pour cocher.</p>
+      <ul class="tree" id="scanTree" role="tree" aria-label="Dossiers et fichiers à scanner" aria-multiselectable="true"></ul>
+      <div class="actions"><button class="btn primary" id="treeScan" disabled>Scanner la sélection</button><button class="btn" id="treeClear" disabled>Tout décocher</button></div>
+      <p id="treeLine" role="status" aria-live="polite" class="muted"></p>
+    </div>
+    <div class="card">
       <h2>Dossiers à scanner</h2>
-      <p class="muted">Coche les dossiers de ta bibliothèque que le scan doit parcourir. Si rien n'est coché, tout est scanné. Un dossier illisible est ignoré sans bloquer les autres.</p>
+      <p class="muted">Réglage des scans automatiques et du bouton « Scanner la bibliothèque » : coche les dossiers de ta bibliothèque que le scan doit parcourir. Si rien n'est coché, tout est scanné. Un dossier illisible est ignoré sans bloquer les autres.</p>
       <div id="folderList" class="actions"></div>
       <div class="actions"><button class="btn" id="foldersSave">Enregistrer le choix</button></div>
       <p id="foldersLine" role="status" aria-live="polite"></p>
@@ -433,6 +478,10 @@
       </div>
     </div>
     <div class="card">
+      <div class="scopebar"><label for="scopeClean"><b>Périmètre</b></label><select id="scopeClean" class="scope" aria-describedby="scopeCleanHelp"></select></div>
+      <p class="muted" id="scopeCleanHelp">Limite la liste, et le nettoyage « de toute la liste », à une bibliothèque ou à un dossier. Pour un seul fichier, ouvre sa fiche.</p>
+    </div>
+    <div class="card">
       <p>Le nettoyage retire l'audio VFQ, les sous-titres VFQ, les pistes d'audiodescription (quelle que soit leur langue) et les pistes audio ou sous-titres dans une autre langue que la version originale et le français. Il garde le reste : VFF, version originale, image. <b>Le fichier d'origine est remplacé, sans sauvegarde.</b></p>
       <p class="muted">Aucun scan n'est nécessaire avant de nettoyer : la liste vient du dernier scan. Un fichier qui pose problème est signalé, et le nettoyage continue avec les suivants. Limite connue : dans un fichier mp4, la VFQ n'est repérée que si le titre de la piste le dit clairement ; le format mkv est recommandé.</p>
       <p class="muted" id="cleanUnprobed" hidden></p>
@@ -469,6 +518,8 @@
     <div class="card">
       <h3>Que veux-tu renommer ?</h3>
       <div class="chips" id="srcChips" role="group" aria-label="Liste à afficher"></div>
+      <div class="scopebar"><label for="scopeRename"><b>Périmètre</b></label><select id="scopeRename" class="scope" aria-describedby="scopeRenameHelp"></select></div>
+      <p class="muted" id="scopeRenameHelp">Limite les listes ci-dessus à une bibliothèque ou à un dossier. Pour un seul fichier, ouvre sa fiche.</p>
       <p class="muted">Les listes viennent du dernier scan. Pour les mettre à jour : <a href="#scan">scanner la bibliothèque</a>.</p>
     </div>
     <div class="card empty" id="applyEmpty">
@@ -509,6 +560,13 @@
         <ul id="provList" aria-label="État des services de recherche"></ul>
       </div>
       <div class="card">
+        <h2>Bibliothèques affichées</h2>
+        <p class="muted">Choisis les bibliothèques listées dans la barre latérale. Si rien n'est coché, toutes sont affichées. Ce réglage ne change que l'affichage : rien n'est scanné ni retiré.</p>
+        <div id="visList" class="actions" role="group" aria-label="Bibliothèques affichées"></div>
+        <div class="actions"><button class="btn" id="visSave">Enregistrer le choix</button></div>
+        <p id="visLine" role="status" aria-live="polite" class="muted"></p>
+      </div>
+      <div class="card">
         <h2>Mémoire des recherches</h2>
         <p class="muted">MediaForge garde en mémoire les réponses déjà obtenues pour aller plus vite. Si un titre a été mal reconnu, vide cette mémoire puis relance le scan : les recherches seront refaites. Aucun de tes fichiers n'est touché.</p>
         <div class="actions"><button class="btn danger" id="clearCache">Vider la mémoire des recherches</button></div>
@@ -520,7 +578,7 @@
 
   <!-- 5. Un titre : saisons, épisodes, pistes -->
   <section data-view="title" hidden>
-    <button class="btn ghost back" data-go="home"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>Bibliothèque</button>
+    <button class="btn ghost back" id="tBack"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>Retour</button>
     <div class="thero">
       <div class="bg" id="tBg" aria-hidden="true"></div>
       <div class="in">
@@ -532,6 +590,7 @@
         </div>
         <div class="actions">
           <button class="btn primary" id="tChange">Changer l'association</button>
+          <button class="btn" id="tScan">Scanner ce dossier</button>
           <button class="btn" id="tRename">Renommer tous les fichiers</button>
           <button class="btn danger" id="tClean" hidden></button>
         </div>
@@ -540,7 +599,7 @@
     <p class="muted" id="tMsg" role="status" aria-live="polite"></p>
     <div class="tbody" id="tBody">
       <div>
-        <div class="chips" id="tSeasons" role="group" aria-label="Saisons"></div>
+        <div class="chips scroll" id="tSeasons" role="group" aria-label="Saisons"></div>
         <div class="eps" id="tEps"></div>
       </div>
       <aside class="card" id="insp" aria-label="Inspecteur de pistes">
@@ -583,6 +642,7 @@
   <h2 id="matchT">Association</h2>
   <p class="muted" id="matchSub"></p>
   <form class="srch" id="matchForm"><input id="matchQ" type="search" aria-label="Chercher un autre titre" placeholder="Chercher un autre titre…"><button class="btn" type="submit">Chercher</button></form>
+  <div class="busy" id="matchBusy" hidden aria-hidden="true"><div class="pb ind"><i></i></div></div>
   <p id="matchMsg" role="status" aria-live="polite" class="muted"></p>
   <div class="cards" id="matchCards"></div>
   <div class="actions"><button class="btn" id="matchClose">Fermer</button></div>
@@ -630,7 +690,7 @@
   };
   let view = null, renameInit = false;
 
-  // `h` : « home », « scan »… ou « title/<fournisseur>/<id> » (page d'un titre).
+  // `h` : « home », « home/<bibliothèque> » (accueil filtré), « scan »… ou « title/<fournisseur>/<id>/<dossier> » (page d'une carte ; le dossier est encodé).
   const dec = s => { try { return decodeURIComponent(s); } catch { return s; } }; // un hash tapé à la main peut être mal encodé
   // Remplace le contenu d'un groupe de boutons en gardant le focus clavier sur le même rang.
   function swapKids(box, kids) {
@@ -641,10 +701,18 @@
   }
   $('skip').onclick = e => { e.preventDefault(); $('main').focus(); }; // « #main » serait lu comme un onglet inconnu
 
+  const enc = encodeURIComponent;
+  const homeHash = lib => 'home' + (lib ? '/' + enc(lib) : '');
+  const titleHash = g => `#title/${enc(g.provider)}/${enc(g.id)}/${enc(g.folder)}`;
+  // Navigation avec entrée d'historique (le bouton du navigateur revient en arrière) ; `go` seul remplace l'entrée courante.
+  const nav = h => { if (location.hash === '#' + h) go(h); else location.hash = h; };
   function go(h, focus = true) {
-    const [v0, prov, tid] = h.split('/');
-    const v = v0 === 'title' && prov && tid ? 'title' : TABS[v0] ? v0 : 'home';
+    const [v0, prov, tid, ...rest] = h.split('/');
+    const tfolder = dec(rest.join('/'));
+    const v = v0 === 'title' && prov && tid && tfolder ? 'title' : Object.hasOwn(TABS, v0) ? v0 : 'home'; // hasOwn : « #constructor » n'est pas un onglet
     view = v;
+    if (v === 'home') libFolder = v0 === 'home' ? dec(prov ?? '') : ''; // un hash inconnu ou incomplet ouvre l'accueil sans filtre
+    $('gmsg').hidden = true; // message d'un scan lancé depuis la barre latérale : ne reste pas d'une page à l'autre
     for (const s of document.querySelectorAll('[data-view]')) s.hidden = s.dataset.view !== v;
     for (const b of document.querySelectorAll('nav [data-go]')) { if (b.dataset.go === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
     $('pageHead').hidden = v === 'title';
@@ -654,18 +722,18 @@
       $('h1').replaceChildren(a, el('span', { className: 'acc', textContent: b }));
       say($('lede'), c);
     }
-    history.replaceState(null, '', '#' + (v === 'title' ? h : v));
+    history.replaceState(null, '', '#' + (v === 'title' ? h : v === 'home' ? homeHash(libFolder) : v));
     drawTitle(); drawLibNav();
     if (v === 'home') { refreshStatus(); loadLibrary(); }
-    else if (v === 'scan') refreshStatus();
-    else if (v === 'title') showTitle(dec(prov), dec(tid));
+    else if (v === 'scan') { refreshStatus(); initTree(); }
+    else if (v === 'title') showTitle(dec(prov), dec(tid), tfolder);
     else if (v === 'settings') { loadProviders(); refreshStatus(); }
     else if (v === 'clean') { if (!cleanLoaded) loadClean(true); loadErrors('strip'); batchPoll(); refreshStatus(); }
-    else { if (!renameInit) { renameInit = true; loadIndex('to_rename'); } loadErrors('rename'); refreshStatus(); }
+    else { if (!renameInit) { renameInit = true; loadIndex(indexState ?? 'to_rename'); } loadErrors('rename'); refreshStatus(); }
     syncLib(); syncClean(); syncPlan();
     if (focus) { scrollTo(0, 0); (v === 'title' ? $('tH1') : $('h1')).focus({ preventScroll: true }); }
   }
-  document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { if (b.dataset.go === 'home') libFolder = ''; go(b.dataset.go); } });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) nav(b.dataset.go); });
   addEventListener('hashchange', () => go(location.hash.slice(1)));
   // Un compteur du Scanner ouvre directement la liste correspondante.
   document.addEventListener('click', e => {
@@ -872,24 +940,30 @@
     for (const n of document.querySelectorAll('.nRename')) { n.hidden = !counts.to_rename; say(n, counts.to_rename ?? 0); n.setAttribute('aria-label', plural(counts.to_rename ?? 0, 'fichier à renommer', 'fichiers à renommer')); }
     syncClean();
     if (s.running) idxTimer = setTimeout(refreshStatus, 1500); // réarmé seulement pendant un scan
-    else if (wasRunning) { cleanLoaded = false; if (view === 'clean') loadClean(true); if (view === 'rename' && indexState) loadIndex(indexState); loadErrors('strip'); loadErrors('rename'); }
+    else if (wasRunning) { loadLibrary().then(() => { if (view === 'title' && tG) showTitle(tG.provider, tG.id, tG.folder); }); cleanLoaded = false; if (view === 'clean') loadClean(true); if (view === 'rename' && indexState) loadIndex(indexState); loadErrors('strip'); loadErrors('rename'); }
     wasRunning = s.running;
   }
 
-  $('scanBtn').onclick = async () => {
-    $('scanBtn').disabled = true;
+  // Scan complet (sans `paths`) ou ciblé ; `msg` : zone de message de la page. L'avancement s'affiche dans le bandeau d'activité. Renvoie true si un scan a démarré.
+  const msgNode = () => $(view === 'title' ? 'tMsg' : view === 'scan' ? 'scanLine' : view === 'home' ? 'libMsg' : 'gmsg');
+  async function startScan(paths, msg = msgNode()) {
     idxSeen = true; // un scan très court peut finir avant le premier relevé
-    const r = await api('/api/index/scan', 'POST', {});
-    if (!r.ok) { say($('scanLine'), r.error); $('scanBtn').disabled = false; return; }
+    const show = t => { say(msg, t); if (msg === $('gmsg')) msg.hidden = !t; };
+    show('Lancement du scan…');
+    const r = await api('/api/index/scan', 'POST', paths ? { paths } : {});
+    if (!r.ok) { show(r.error); return false; }
+    if (r.data.started === false) { show('Un scan est déjà en cours : suis son avancement dans le bandeau en haut de la page, puis relance celui-ci.'); refreshStatus(); return false; }
+    show('✓ Scan lancé : son avancement est dans le bandeau en haut de la page.');
     wasRunning = true;
     refreshStatus();
-  };
+    return true;
+  }
+  $('scanBtn').onclick = async () => { $('scanBtn').disabled = true; if (!(await startScan(null, $('scanLine')))) $('scanBtn').disabled = false; };
 
   // ---- Dossiers à scanner ----
   async function loadFolders() {
     const r = await api('/api/index/folders');
     if (!r.ok) return;
-    libFolders = r.data.available; drawLibNav();
     const sel = new Set(r.data.selected);
     $('folderList').replaceChildren(...r.data.available.map(name => {
       const cb = el('input', { type: 'checkbox', value: name, checked: sel.has(name) });
@@ -902,6 +976,128 @@
     say($('foldersLine'), r.ok ? (folders.length ? `✓ Prochains scans : ${folders.join(', ')}.` : '✓ Prochains scans : tous les dossiers.') : r.error);
   };
   loadFolders();
+
+  // ---- Bibliothèques affichées dans la barre latérale (préférence d'affichage : liste vide = toutes) ----
+  let libAvail = [], libVisible = [];
+  const shownLibs = () => (libVisible.length ? libAvail.filter(l => libVisible.includes(l)) : libAvail);
+  async function loadVisible() {
+    const r = await api('/api/index/visible-libraries');
+    if (!r.ok) return;
+    libAvail = r.data.available; libVisible = r.data.selected;
+    const sel = new Set(libVisible);
+    $('visList').replaceChildren(...libAvail.map(name => el('label', {}, el('input', { type: 'checkbox', value: name, checked: sel.has(name) }), ' ' + name)));
+    drawLibNav(); drawScope();
+  }
+  $('visSave').onclick = async () => {
+    const libraries = [...$('visList').querySelectorAll('input:checked')].map(i => i.value);
+    const r = await api('/api/index/visible-libraries', 'PUT', { libraries });
+    if (r.ok) { libVisible = libraries; drawLibNav(); }
+    say($('visLine'), r.ok ? (libraries.length ? `✓ Barre latérale : ${libraries.join(', ')}.` : '✓ Barre latérale : toutes les bibliothèques.') : r.error);
+  };
+  loadVisible();
+
+  // ---- Arbre de scan : dossiers déroulés niveau par niveau, cases à cocher, clavier (rôle tree) ----
+  const tree = $('scanTree'), treeSel = new Set();
+  let treeInit = false;
+  const treeItems = () => [...tree.querySelectorAll('[role=treeitem]')];
+  const visibleItems = () => treeItems().filter(x => !x.parentElement.closest('[role=treeitem]:not([aria-expanded=true])'));
+  function focusItem(li) { tree.querySelector('[tabindex="0"]')?.setAttribute('tabindex', '-1'); li.tabIndex = 0; li.focus(); }
+  function treeLi(e) {
+    const dir = e.type === 'dir', cb = el('input', { type: 'checkbox', tabIndex: -1 });
+    cb.setAttribute('aria-hidden', 'true');
+    const li = el('li', { tabIndex: -1 }, el('div', { className: 'trow' }, el('span', { className: 'chev', textContent: dir ? '▸' : '' }), el('label', { className: 'cb' }, cb), el('span', { className: 'tn', textContent: e.name + (dir ? '/' : '') }), ...(dir ? [] : [el('span', { className: 'tsize', textContent: fmtBytes(e.size ?? 0) })])));
+    li.setAttribute('role', 'treeitem'); li.setAttribute('aria-label', dir ? e.name : `${e.name}, ${fmtBytes(e.size ?? 0)}`); li.setAttribute('aria-checked', 'false');
+    if (dir) li.setAttribute('aria-expanded', 'false');
+    li.dataset.path = e.path; li.dataset.type = e.type;
+    return li;
+  }
+  // Remplit un niveau à la demande ; `box` = la liste racine ou le sous-niveau d'un dossier.
+  async function fillTree(path, box) {
+    const r = await api('/api/library?path=' + enc(path));
+    if (!r.ok) { say($('treeLine'), r.status === 0 ? r.error : `Impossible de lire ce dossier : ${r.error}`); return false; }
+    say($('treeLine'), '');
+    const kids = r.data.entries.map(treeLi);
+    box.replaceChildren(...(kids.length ? kids : [el('li', { role: 'none' }, el('div', { className: 'tmsg', textContent: 'Aucun sous-dossier ni vidéo ici.' }))]));
+    syncTreeSel();
+    return true;
+  }
+  async function initTree() {
+    if (treeInit) return;
+    treeInit = true;
+    if (await fillTree('', tree)) focusFirst(); else treeInit = false;
+  }
+  const focusFirst = () => { const first = tree.querySelector('[role=treeitem]'); if (first) first.tabIndex = 0; };
+  async function toggleOpen(li) {
+    if (li.dataset.type !== 'dir' || li.hasAttribute('aria-busy')) return; // un clic de plus pendant le chargement ouvrirait un second sous-niveau
+    const open = li.getAttribute('aria-expanded') === 'true';
+    let sub = li.querySelector(':scope > ul');
+    if (open) { li.setAttribute('aria-expanded', 'false'); sub.hidden = true; return; }
+    if (!sub) {
+      sub = el('ul', {}); sub.setAttribute('role', 'group');
+      li.setAttribute('aria-busy', 'true'); li.firstElementChild.querySelector('.tn').append(el('span', { className: 'muted', textContent: ' chargement…' }));
+      const ok = await fillTree(li.dataset.path, sub);
+      li.removeAttribute('aria-busy'); li.firstElementChild.querySelector('.tn span')?.remove();
+      if (!ok) return;
+      li.append(sub);
+    }
+    sub.hidden = false; li.setAttribute('aria-expanded', 'true');
+  }
+  // Une case cochée sur un dossier couvre tout ce qu'il contient ; les cases dessous sont cochées et verrouillées.
+  function syncTreeSel() {
+    const sel = [...treeSel];
+    for (const li of treeItems()) {
+      const p = li.dataset.path, cov = sel.some(x => p.startsWith(x + '/')), on = treeSel.has(p) || cov, part = !on && sel.some(x => x.startsWith(p + '/'));
+      const cb = li.firstElementChild.querySelector('input');
+      cb.checked = on; cb.indeterminate = part; cb.disabled = cov;
+      li.setAttribute('aria-checked', part ? 'mixed' : String(on));
+      if (cov) li.setAttribute('aria-disabled', 'true'); else li.removeAttribute('aria-disabled');
+    }
+    const n = treeTargets().length;
+    $('treeScan').disabled = !n; $('treeClear').disabled = !sel.length;
+    $('treeScan').textContent = n ? `Scanner la sélection (${n})` : 'Scanner la sélection';
+  }
+  const treeTargets = () => [...treeSel].filter(p => ![...treeSel].some(q => q !== p && p.startsWith(q + '/')));
+  function toggleCheck(li) {
+    if (li.getAttribute('aria-disabled')) return;
+    const p = li.dataset.path;
+    treeSel.has(p) ? treeSel.delete(p) : treeSel.add(p);
+    syncTreeSel();
+  }
+  tree.addEventListener('click', e => {
+    const row = e.target.closest('.trow');
+    if (!row) return;
+    const li = row.parentElement;
+    focusItem(li);
+    if (e.target.closest('label')) return; // la case elle-même : voir « change »
+    li.dataset.type === 'dir' ? toggleOpen(li) : toggleCheck(li);
+  });
+  tree.addEventListener('change', e => {
+    const li = e.target.closest('[role=treeitem]');
+    if (!li) return;
+    e.target.checked ? treeSel.add(li.dataset.path) : treeSel.delete(li.dataset.path);
+    syncTreeSel();
+  });
+  tree.addEventListener('keydown', e => {
+    const li = e.target;
+    if (li.getAttribute?.('role') !== 'treeitem') return;
+    const vis = visibleItems(), i = vis.indexOf(li), dir = li.dataset.type === 'dir', open = li.getAttribute('aria-expanded') === 'true';
+    const parent = li.parentElement.closest('[role=treeitem]');
+    const act = {
+      ArrowDown: () => focusItem(vis[i + 1] ?? li), ArrowUp: () => focusItem(vis[i - 1] ?? li), Home: () => focusItem(vis[0]), End: () => focusItem(vis[vis.length - 1]),
+      ArrowRight: () => { if (dir && !open) toggleOpen(li); else if (dir) focusItem(li.querySelector(':scope > ul [role=treeitem]') ?? li); },
+      ArrowLeft: () => { if (dir && open) toggleOpen(li); else if (parent) focusItem(parent); },
+      ' ': () => toggleCheck(li), Enter: () => (dir ? toggleOpen(li) : toggleCheck(li)),
+    }[e.key];
+    if (act) { e.preventDefault(); act(); }
+  });
+  $('treeClear').onclick = () => { treeSel.clear(); syncTreeSel(); };
+  $('treeScan').onclick = async () => {
+    const paths = treeTargets();
+    if (paths.length > 100) { say($('treeLine'), `100 éléments au maximum par scan : ${paths.length} cochés. Coche un dossier parent plutôt que chaque sous-dossier.`); return; }
+    $('treeScan').disabled = true;
+    await startScan(paths, $('treeLine'));
+    syncTreeSel();
+  };
 
   // ---- Parcourir un dossier ----
   const list = $('list');
@@ -972,19 +1168,36 @@
     );
   }
 
+  // ---- Périmètre commun à Nettoyer et Renommer : une bibliothèque ou un dossier (paramètre `prefix` de l'API) ----
+  let scope = '';
+  const pfx = () => (scope ? '&prefix=' + enc(scope) : '');
+  function drawScope() {
+    const dirs = [...new Set(libGroups.map(g => g.folder))].filter(d => d && !libAvail.includes(d)).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
+    const group = (label, vals) => { const g = el('optgroup', { label }); g.append(...vals.map(v => el('option', { value: v, textContent: v }))); return g; };
+    for (const sel of document.querySelectorAll('select.scope')) {
+      sel.replaceChildren(el('option', { value: '', textContent: 'Toute la bibliothèque' }), ...(libAvail.length ? [group('Bibliothèques', libAvail)] : []), ...(dirs.length ? [group('Dossiers et fichiers', dirs)] : []));
+      sel.value = scope;
+    }
+  }
+  for (const sel of document.querySelectorAll('select.scope')) sel.onchange = () => {
+    scope = sel.value; drawScope();
+    cleanLoaded = false; if (indexState) renameInit = false; // l'autre onglet relit sa liste à l'ouverture
+    if (view === 'clean') loadClean(true); else loadIndex(indexState ?? 'to_rename');
+  };
+
   // ---- Nettoyer ----
   const cleanBody = $('cleanBody'), cleanSel = new Set();
-  let cleanLoaded = false, cleanNext = null, cleanTok = 0, cleanShown = 0;
+  let cleanLoaded = false, cleanNext = null, cleanTok = 0, cleanShown = 0, cleanScoped = null; // cleanScoped : compteurs du périmètre choisi (cleanCounts reste global, il nourrit les pastilles)
   const CLEAN_PAGE = 200, MAX_BATCH = 1000;
 
   async function loadClean(reset) {
     const tok = ++cleanTok;
     if (reset) { cleanSel.clear(); cleanBody.replaceChildren(); cleanNext = null; cleanShown = 0; }
-    const r = await api(`/api/index/clean?limit=${CLEAN_PAGE}` + (!reset && cleanNext ? '&cursor=' + encodeURIComponent(cleanNext) : ''));
+    const r = await api(`/api/index/clean?limit=${CLEAN_PAGE}${pfx()}` + (!reset && cleanNext ? '&cursor=' + encodeURIComponent(cleanNext) : ''));
     if (tok !== cleanTok) return;
     if (!r.ok) { if (r.status !== 503) say($('stripMsg'), r.error); return; }
     cleanLoaded = true;
-    cleanCounts = r.data.counts;
+    if (scope) cleanScoped = r.data.counts; else { cleanCounts = r.data.counts; cleanScoped = null; }
     cleanNext = r.data.next;
     for (const it of r.data.items) cleanBody.append(cleanRow(it));
     cleanShown += r.data.items.length;
@@ -1017,13 +1230,13 @@
   });
 
   function syncClean() {
-    const n = cleanSel.size, c = cleanCounts;
+    const n = cleanSel.size, c = cleanScoped ?? cleanCounts;
     $('cleanEmpty').hidden = c.files > 0 || !cleanLoaded; $('cleanMain').hidden = !c.files;
     say($('cleanEmptyT'), '✓ Aucun fichier à nettoyer');
-    say($('cleanEmptyP'), c.unprobed ? `Tous les fichiers déjà analysés sont propres. ${plural(c.unprobed, 'fichier reste', 'fichiers restent')} à analyser : lance un scan.` : 'Tous les fichiers analysés sont déjà propres.');
+    say($('cleanEmptyP'), scope ? 'Aucun fichier à nettoyer dans ce périmètre.' : c.unprobed ? `Tous les fichiers déjà analysés sont propres. ${plural(c.unprobed, 'fichier reste', 'fichiers restent')} à analyser : lance un scan.` : 'Tous les fichiers analysés sont déjà propres.');
     $('cleanUnprobed').hidden = !c.unprobed;
     say($('cleanUnprobed'), `${plural(c.unprobed, 'fichier pas encore analysé', 'fichiers pas encore analysés')} : lance un scan pour les analyser et les ajouter ici si besoin.`);
-    say($('cleanSum'), `${plural(c.files, 'fichier à nettoyer', 'fichiers à nettoyer')} · ${plural(c.tracks, 'piste à retirer', 'pistes à retirer')} · ${fmtBytes(c.bytes)} au total.${cleanNext ? ` ${cleanShown} affichés : « Charger la suite » pour voir les autres.` : ''}`);
+    say($('cleanSum'), `${plural(c.files, 'fichier à nettoyer', 'fichiers à nettoyer')} · ${plural(c.tracks, 'piste à retirer', 'pistes à retirer')} · ${fmtBytes(c.bytes)} au total.${scope ? ` Périmètre : ${scope}.` : ''}${cleanNext ? ` ${cleanShown} affichés : « Charger la suite » pour voir les autres.` : ''}`);
     say($('selInfoC'), n ? `${plural(n, 'fichier coché', 'fichiers cochés')}.` : 'Aucun fichier coché : « Nettoyer » traitera tous les fichiers de la liste.');
     $('stripBtn').disabled = !c.files || batchRunning;
     $('stripBtn').textContent = n ? `Nettoyer ${plural(n, 'fichier coché', 'fichiers cochés')}` : `Nettoyer ${plural(c.files, 'fichier', 'fichiers')}`;
@@ -1051,7 +1264,7 @@
     const paths = [...cleanSel];
     if (paths.length > MAX_BATCH) { say($('stripMsg'), `${MAX_BATCH} fichiers au maximum par sélection : décoche-en quelques-uns, ou décoche tout pour nettoyer toute la liste.`); return; }
     if (paths.length) startStrip({ paths }, plural(paths.length, 'fichier coché', 'fichiers cochés'));
-    else if (cleanCounts.files) startStrip({ fromIndex: true }, plural(cleanCounts.files, 'fichier', 'fichiers'), cleanCounts.tracks);
+    else { const c = cleanScoped ?? cleanCounts; if (c.files) startStrip({ fromIndex: true, ...(scope ? { prefix: scope } : {}) }, plural(c.files, 'fichier', 'fichiers'), c.tracks); }
   };
 
   function retryStrip() {
@@ -1077,7 +1290,7 @@
     setTask('strip', batchTask(s));
     syncClean();
     if (running) batchTimer = setTimeout(batchPoll, 1000);
-    else if (finished) { loadClean(true); loadErrors('strip'); refreshStatus(); if (view === 'title' && tG) showTitle(tG.provider, tG.id); } // les fichiers nettoyés quittent la liste, les échecs apparaissent
+    else if (finished) { loadClean(true); loadErrors('strip'); refreshStatus(); if (view === 'title' && tG) showTitle(tG.provider, tG.id, tG.folder); } // les fichiers nettoyés quittent la liste, les échecs apparaissent
   }
 
   function batchTask(s) {
@@ -1175,7 +1388,7 @@
     const run = await api('/api/media/strip-quebec', 'POST', { path });
     if (run.error) { if (tok === trkTok) { trkStrip.disabled = false; say($('trkMsg'), run.error); } return; }
     cleanLoaded = false; if (view === 'clean') loadClean(true); refreshStatus(); // le fichier a changé même si la fenêtre a été fermée entre-temps
-    if (view === 'title' && tG) showTitle(tG.provider, tG.id); // les pistes à retirer de la page du titre ne sont plus à jour
+    if (view === 'title' && tG) showTitle(tG.provider, tG.id, tG.folder); // les pistes à retirer de la page du titre ne sont plus à jour
     if (tok !== trkTok) return;
     drawPlan(run.data);
     trkPlanned = false; trkStrip.textContent = STRIP_LABEL;
@@ -1271,7 +1484,8 @@
     const name = td(tr, 'mono', it.source.slice(slash + 1));
     name.title = it.source;
     name.style.paddingLeft = (16 + 22 * (dir ? dir.split('/').length : 0)) + 'px';
-    td(tr, 'mono to', it.destination && it.destination.slice(0, Math.max(it.destination.lastIndexOf('/'), 0)) === dir ? it.destination.slice(slash + 1) : it.destination ?? '').dataset.l = 'Nouveau nom';
+    const keep = !it.destination || it.destination === it.source || it.status === 'unchanged'; // rien à renommer : pas de « nouveau nom » vert, seul le chemin actuel reste
+    td(tr, keep ? 'mono' : 'mono to', keep ? '' : it.destination.slice(0, Math.max(it.destination.lastIndexOf('/'), 0)) === dir ? it.destination.slice(slash + 1) : it.destination).dataset.l = 'Nouveau nom';
     const [icon, word] = dup ? STATUS.duplicate : STATUS[it.status] ?? ['', it.status];
     const conf = it.match ? ` · ${it.match.title}${it.match.year ? ` (${it.match.year})` : ''} ${Math.round(it.match.score * 100)} %` : '';
     const tone = dup || it.status === 'conflict' || it.status === 'error' ? ' bad' : it.status === 'ready' || it.status === 'unchanged' ? '' : ' warn';
@@ -1322,7 +1536,7 @@
   // ---- Association d'un dossier : affiches des candidats, choix manuel, nouveau plan des fichiers du dossier ----
   const foldRows = new Map(); // chemin de dossier -> bouton « Voir l'association »
   const mDlg = $('matchDlg');
-  let mFiles = [], mCur = null;
+  let mFiles = [], mCur = null, mFolder = '';
 
   function matchCard(m) {
     const cur = mCur && mCur.provider === m.provider && mCur.id === m.id;
@@ -1339,12 +1553,25 @@
     return card;
   }
 
+  // Attente visible dès le clic : barre animée + texte lu par le lecteur d'écran ; boutons et champ désactivés (`lock` : « Fermer » aussi, le temps d'écrire l'association).
+  let mTok = 0, mLocked = false;
+  function setMatchBusy(text, lock = false) {
+    mDlg.setAttribute('aria-busy', String(!!text)); $('matchBusy').hidden = !text; mLocked = !!text && lock;
+    for (const b of mDlg.querySelectorAll('button, input')) b.disabled = !!text && (lock || b.id !== 'matchClose');
+    if (text) say($('matchMsg'), text);
+  }
+  mDlg.addEventListener('cancel', e => { if (mLocked) e.preventDefault(); }); // Échap ne coupe pas une association en cours
+  mDlg.addEventListener('close', () => { mTok++; setMatchBusy(null); }); // un résultat tardif ne remplit pas une fenêtre fermée
+
   async function searchCandidates(filename) {
-    say($('matchMsg'), 'Recherche…'); $('matchCards').replaceChildren();
+    const tok = ++mTok;
+    $('matchCards').replaceChildren(); setMatchBusy('Recherche en cours…');
     const r = await api('/api/match', 'POST', { filename, provider: $('provider').value });
-    if (!r.ok) { say($('matchMsg'), r.error); return; }
+    if (tok !== mTok) return;
+    setMatchBusy(null);
+    if (!r.ok) { say($('matchMsg'), '✕ Recherche impossible : ' + r.error); return; }
     const ms = r.data.matches.slice(0, 8);
-    say($('matchMsg'), ms.length ? '' : 'Aucun résultat. Essaie un autre titre.');
+    say($('matchMsg'), ms.length ? `✓ ${plural(ms.length, 'résultat', 'résultats')} : choisis la bonne affiche.` : 'Aucun résultat. Essaie un autre titre.');
     $('matchCards').replaceChildren(...ms.map(matchCard));
   }
 
@@ -1363,11 +1590,11 @@
 
   async function chooseMatch(m) {
     const choice = { provider: m.provider, id: m.id, title: m.title, type: m.type, ...(m.year ? { year: m.year } : {}) };
-    say($('matchMsg'), 'Nouveau plan…');
+    setMatchBusy('Association en cours…', true);
     const items = [];
     for (let i = 0; i < mFiles.length; i += PLAN_BATCH) {
       const r = await api('/api/rename/plan', 'POST', { files: mFiles.slice(i, i + PLAN_BATCH), provider: $('provider').value, choice });
-      if (!r.ok) { say($('matchMsg'), r.error); return; }
+      if (!r.ok) { setMatchBusy(null); say($('matchMsg'), '✕ Association impossible : ' + r.error); return; }
       items.push(...r.data.items);
     }
     const bySrc = new Map(items.map(it => [it.source, it]));
@@ -1375,11 +1602,11 @@
       const it = tr._it && bySrc.get(tr._it.source);
       if (it) tr.replaceWith(planRow(it, new Map()));
     }
-    mDlg.close(); syncPlan();
+    setMatchBusy(null); mDlg.close(); syncPlan();
     renameInit = false; // la liste Renommer relit l'index
     say($('renameStatus'),`Association changée : ${m.title}${m.year ? ` (${m.year})` : ''}. Vérifie les nouveaux noms avant de renommer.`);
     await loadLibrary(); // la grille relit l'index
-    if (view === 'title') { tNote = `Association changée : ${m.title}. Les fichiers sont à renommer dans l'onglet Renommer.`; location.hash = titleHash(m); } // les fichiers appartiennent maintenant à un autre titre
+    if (view === 'title') { tNote = `Association changée : ${m.title}. Les fichiers sont à renommer dans l'onglet Renommer.`; location.hash = titleHash({ provider: m.provider, id: m.id, folder: mFolder }); } // les fichiers appartiennent maintenant à un autre titre
   }
 
   // ---- Accueil : la bibliothèque entière, une carte par association ----
@@ -1406,7 +1633,6 @@
     return url;
   }
 
-  const titleHash = g => `#title/${encodeURIComponent(g.provider)}/${encodeURIComponent(g.id)}`;
   const kindFr = g => (g.type === 'movie' ? 'Film' : g.type === 'series' ? 'Série' : '');
   const pct = s => Math.round(s * 100) + ' %';
 
@@ -1415,16 +1641,16 @@
     const ph = el('div', { className: 'poster' }, svgIcon('film'));
     ph._g = g; posterObs.observe(ph);
     const sure = g.lowest >= 0.6, ren = g.states?.to_rename ?? 0;
-    return el('a', { className: 'pc', href: titleHash(g), ariaLabel: `${g.title}${g.year ? ' (' + g.year + ')' : ''}, ${plural(g.files, 'fichier', 'fichiers')}${sure ? '' : ', association à vérifier'}` }, ph,
+    const dupe = dupTitles.has(g.title.toLowerCase()); // deux dossiers pour un même titre : le nom du dossier les distingue
+    return el('a', { className: 'pc', href: titleHash(g), ariaLabel: `${g.title}${g.year ? ' (' + g.year + ')' : ''}, ${plural(g.files, 'fichier', 'fichiers')}${dupe ? ', dossier ' + g.folder : ''}${sure ? '' : ', association à vérifier'}` }, ph,
       el('div', { className: 'tags' }, el('span', { className: 'badge' + (sure ? '' : ' warn'), textContent: sure ? pct(g.lowest) : `! À vérifier · ${pct(g.lowest)}` }), ...(ren ? [el('span', { className: 'badge warn', textContent: `${ren} à renommer` })] : [])),
-      el('div', { className: 'info' }, el('b', { textContent: g.title }), el('span', { textContent: [g.year, kindFr(g), plural(g.files, 'fichier', 'fichiers')].filter(Boolean).join(' · ') })));
+      el('div', { className: 'info' }, el('b', { textContent: g.title }), el('span', { textContent: [g.year, kindFr(g), plural(g.files, 'fichier', 'fichiers')].filter(Boolean).join(' · ') }), ...(dupe ? [el('span', { className: 'dirn', textContent: g.folder, title: g.folder })] : [])));
   }
   const svgIcon = name => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = `<use href="#i-${name}"/>`; return s; };
 
   // Filtres en pastilles : tous les calculs viennent de l'index (confiance, fichiers à renommer, type).
   const LIB_FILTERS = { all: ['Tous', () => true], check: ['À vérifier', g => g.lowest < 0.6], rename: ['À renommer', g => (g.states?.to_rename ?? 0) > 0], movie: ['Films', g => g.type === 'movie'], series: ['Séries', g => g.type === 'series'] };
-  let libFilter = 'all', libFolder = '', libFolders = [];
-  const topDir = g => g.folder.split('/')[0];
+  let libFilter = 'all', libFolder = '', dupTitles = new Set();
 
   function drawLib(more = false) {
     const q = $('libQ').value.trim().toLowerCase();
@@ -1432,35 +1658,48 @@
       const n = libGroups.filter(fn).length;
       return el('button', { className: 'chip', textContent: `${label} (${n})`, hidden: k !== 'all' && !n && k !== libFilter, ariaPressed: String(k === libFilter), onclick: () => { libFilter = k; drawLib(); } });
     }));
-    const list = libGroups.filter(g => LIB_FILTERS[libFilter][1](g) && (!libFolder || topDir(g) === libFolder) && (!q || `${g.title} ${g.folder}`.toLowerCase().includes(q)));
+    const list = libGroups.filter(g => LIB_FILTERS[libFilter][1](g) && (!libFolder || g.library === libFolder) && (!q || `${g.title} ${g.folder}`.toLowerCase().includes(q)));
     libShown = more ? libShown + LIB_PAGE : LIB_PAGE;
     posterObs.disconnect(); // les cartes remplacées ci-dessous ne doivent pas rester observées (fuite à chaque frappe)
     $('libGrid').replaceChildren(...list.slice(0, libShown).map(libCard));
     $('libMore').hidden = list.length <= libShown;
     $('libEmpty').hidden = libGroups.length > 0 || !libLoaded;
     say($('libMsg'), libGroups.length ? `${plural(list.length, 'titre affiché', 'titres affichés')} sur ${libGroups.length}.` : '');
+    $('libScanBar').hidden = !libFolder; if (libFolder) say($('libScan'), `Scanner cette bibliothèque (${libFolder})`);
+    if (view === 'home') say($('eyebrow'), libFolder ? `Bibliothèque · ${libFolder}` : TABS.home[0]);
     drawLibNav();
   }
 
   // Bibliothèques réelles = dossiers de premier niveau du dossier de médias ; compteurs = titres reconnus dedans.
   function drawLibNav() {
-    const items = [['', 'Toutes les bibliothèques', libGroups.length], ...libFolders.map(f => [f, f, libGroups.filter(g => topDir(g) === f).length])];
+    const libs = shownLibs(), items = [['', 'Toutes les bibliothèques', libGroups.length], ...libs.map(f => [f, f, libGroups.filter(g => g.library === f).length])];
     swapKids($('libNav'), items.map(([dir, label, n]) => {
-      const b = el('button', { className: 'side-i', onclick: () => { libFolder = dir; $('libDir').value = dir; if (view === 'home') drawLib(); else go('home'); } }, svgIcon(dir ? 'folder' : 'grid'), el('span', { className: 't', textContent: label }), el('span', { className: 'n', textContent: n }));
+      const b = el('button', { className: 'side-i', onclick: () => setLib(dir) }, svgIcon(dir ? 'folder' : 'grid'), el('span', { className: 't', textContent: label, title: label }), el('span', { className: 'n', textContent: n }));
       if (view === 'home' && libFolder === dir) b.setAttribute('aria-current', 'page');
-      return el('li', {}, b);
+      const scan = el('button', { className: 'btn ghost side-scan', title: 'Scanner la bibliothèque ' + dir, onclick: () => startScan([dir]) }, svgIcon('scan'));
+      scan.setAttribute('aria-label', 'Scanner la bibliothèque ' + dir);
+      return el('li', {}, b, ...(dir ? [scan] : []));
     }));
-    const sel = $('libDir');
-    if (sel.options.length !== items.length) sel.replaceChildren(...items.map(([dir, label]) => el('option', { value: dir, textContent: label })));
+    const sel = $('libDir'), opts = libFolder && !libs.includes(libFolder) ? [...items, [libFolder, libFolder]] : items, sig = opts.map(o => o[0]).join('\0'); // la bibliothèque ouverte reste choisissable même masquée de la barre latérale
+    if (sel.dataset.sig !== sig) { sel.dataset.sig = sig; sel.replaceChildren(...opts.map(([dir, label]) => el('option', { value: dir, textContent: label }))); }
     sel.value = libFolder;
   }
-  $('libDir').onchange = e => { libFolder = e.target.value; drawLib(); };
+  // Choisit la bibliothèque affichée ; le filtre vit dans le hash (entrée d'historique) pour que « Retour » et le navigateur le restituent.
+  function setLib(dir) {
+    libFolder = dir;
+    if (view === 'home') { history.pushState(null, '', '#' + homeHash(dir)); drawLib(); } else nav(homeHash(dir));
+  }
+  $('libDir').onchange = e => setLib(e.target.value);
+  $('libScan').onclick = () => startScan([libFolder]);
 
   let libLoaded = false;
   async function loadLibrary() {
     const r = await api('/api/index/library');
     if (r.ok) libGroups = r.data.groups;
+    const seen = new Map(); for (const g of libGroups) seen.set(g.title.toLowerCase(), (seen.get(g.title.toLowerCase()) ?? 0) + 1);
+    dupTitles = new Set([...seen].filter(([, n]) => n > 1).map(([t]) => t));
     libLoaded = true;
+    drawScope();
     drawLib();
     if (!r.ok && r.status !== 503) { $('libEmpty').hidden = true; say($('libMsg'), r.error); } // pas de « Aucun titre » sur une erreur ; 503 = déjà signalé par #noIdx
   }
@@ -1470,13 +1709,17 @@
   $('libMore').onclick = () => drawLib(true);
 
   async function openGroup(g) {
-    const r = await api(`/api/index/library/files?provider=${encodeURIComponent(g.provider)}&id=${encodeURIComponent(g.id)}`);
-    if (!r.ok) { say($('libMsg'), r.error); return; }
-    mFiles = r.data.files; mCur = { provider: g.provider, id: g.id, title: g.title, year: g.year, score: g.lowest };
+    const tok = ++mTok;
     say($('matchT'), `Association de « ${g.title} »`);
-    say($('matchSub'), `${plural(mFiles.length, 'fichier', 'fichiers')} (dossier : ${g.folder || 'racine'}). Choisis la bonne affiche pour renommer tous ces fichiers avec elle.`);
-    $('matchQ').value = '';
+    say($('matchSub'), 'Chargement des fichiers du dossier…');
+    $('matchQ').value = ''; $('matchCards').replaceChildren();
     mDlg.showModal();
+    setMatchBusy('Chargement…');
+    const r = await api(`/api/index/library/files?provider=${enc(g.provider)}&id=${enc(g.id)}&folder=${enc(g.folder)}`);
+    if (tok !== mTok) return; // fenêtre fermée entre-temps
+    if (!r.ok) { setMatchBusy(null); say($('matchSub'), ''); say($('matchMsg'), '✕ ' + r.error); return; }
+    mFiles = r.data.files; mFolder = g.folder; mCur = { provider: g.provider, id: g.id, title: g.title, year: g.year, score: g.lowest };
+    say($('matchSub'), `${plural(mFiles.length, 'fichier', 'fichiers')} (dossier : ${g.folder}). Choisis la bonne affiche pour renommer tous ces fichiers avec elle.`);
     searchCandidates(g.title);
   }
 
@@ -1490,15 +1733,15 @@
   const FSTATE = { ok: ['OK', ''], to_rename: ['À renommer', 'warn'], no_match: ['Sans correspondance', 'warn'], conflict: ['Conflit', 'bad'], duplicate: ['Doublon', 'bad'], pending: ['En attente', 'warn'] };
   const langName = code => { try { return new Intl.DisplayNames(['fr'], { type: 'language' }).of(code); } catch { return code; } };
 
-  async function showTitle(provider, id) {
+  async function showTitle(provider, id, folder) {
     const tok = ++tTok, acts = $('tChange').parentElement;
     say($('tMsg'), 'Chargement…'); $('tBody').hidden = true; acts.hidden = true;
     say($('tH1'), ''); say($('tKind'), ''); $('tMeta').replaceChildren(); $('tBg').style.backgroundImage = ''; $('tPoster').replaceChildren(svgIcon('film')); // rien de l'ancien titre pendant le chargement ni en cas d'erreur
     $('inspBody').replaceChildren(el('p', { className: 'muted', textContent: 'Choisis « Pistes » sur un fichier pour lire ses pistes audio et sous-titres.' }));
     if (!libLoaded) await loadLibrary();
     if (tok !== tTok) return;
-    const g = libGroups.find(x => x.provider === provider && x.id === id);
-    const r = g ? await api(`/api/index/library/episodes?provider=${encodeURIComponent(provider)}&id=${encodeURIComponent(id)}`) : null;
+    const g = libGroups.find(x => x.provider === provider && x.id === id && x.folder === folder);
+    const r = g ? await api(`/api/index/library/episodes?provider=${enc(provider)}&id=${enc(id)}&folder=${enc(folder)}`) : null;
     if (tok !== tTok) return;
     if (!g || !r.ok) {
       tG = null; say($('tH1'), 'Titre introuvable');
@@ -1506,11 +1749,12 @@
       return;
     }
     tG = g; tFiles = r.data.files;
+    $('tBack').setAttribute('aria-label', g.library ? `Retour à la bibliothèque ${g.library}` : 'Retour à la bibliothèque');
     const seasons = new Set(tFiles.filter(f => f.season != null).map(f => f.season)).size, toRename = tFiles.filter(f => f.state === 'to_rename').length;
     $('tH1').replaceChildren(g.title, ...(g.year ? [el('small', { textContent: ` (${g.year})` })] : []));
     say($('tKind'), [kindFr(g), g.provider].filter(Boolean).join(' · '));
     $('tMeta').replaceChildren(
-      el('span', { className: 'mono' }, svgIcon('folder'), ' ' + (g.folder || '(racine)')),
+      el('span', { className: 'mono' }, svgIcon('folder'), ' ' + g.folder),
       el('span', { className: 'badge' + (g.lowest >= 0.6 ? '' : ' warn'), textContent: (g.lowest >= 0.6 ? 'Association ' : '! À vérifier · ') + pct(g.lowest) }),
       ...(seasons ? [el('span', { className: 'muted', textContent: plural(seasons, 'saison', 'saisons') })] : []),
       el('span', { className: 'muted', textContent: `${plural(tFiles.length, 'fichier', 'fichiers')} · ${fmtBytes(tFiles.reduce((t, f) => t + f.size, 0))}` }),
@@ -1527,20 +1771,24 @@
     if (reset || !keys.includes(tSeason)) tSeason = keys[0] ?? null;
     $('tSeasons').hidden = keys.length < 2;
     swapKids($('tSeasons'), keys.map(k => el('button', { className: 'chip', textContent: `${k == null ? 'Hors saison' : 'Saison ' + k} (${tFiles.filter(f => f.season === k).length})`, ariaPressed: String(k === tSeason), onclick: () => { tSeason = k; drawSeasons(); } })));
+    $('tSeasons').querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
     $('tEps').replaceChildren(...tFiles.filter(f => f.season === tSeason).map(epRow));
   }
 
   function epRow(f) {
     const [word, cls] = FSTATE[f.state] ?? [f.state, 'warn'], base = f.path.slice(f.path.lastIndexOf('/') + 1), label = epLabel(f);
-    const b = el('button', { className: 'btn mini', textContent: 'Pistes', onclick: () => inspect(f) });
-    b.setAttribute('aria-label', 'Voir les pistes de ' + f.path);
+    const rename = f.state === 'to_rename' && f.destination && f.destination !== f.path; // le barré et la flèche ne servent qu'aux fichiers à renommer
+    const act = (text, fn, aria) => { const x = el('button', { className: 'btn mini', textContent: text, onclick: fn }); x.setAttribute('aria-label', aria + ' ' + f.path); return x; };
+    const acts = el('div', { className: 'acts' }, act('Pistes', () => inspect(f), 'Voir les pistes de'), act('Rescanner', () => startScan([f.path], $('tMsg')), 'Rescanner'),
+      ...(rename ? [act('Renommer', () => preparePlan([f.path], $('tMsg')), 'Renommer')] : []),
+      ...(f.tracks > 0 ? [act('Nettoyer', () => startStrip({ paths: [f.path] }, 'ce fichier', f.tracks), 'Nettoyer')] : []));
     const row = el('div', { className: 'ep' + (f.tracks > 0 || f.state === 'to_rename' ? ' warn' : '') },
       el('div', {}, el('b', { textContent: label || base }), ...(label ? [' ', el('span', { className: 'mono muted', textContent: base })] : []),
         el('div', { className: 'badges' }, el('span', { className: 'badge ' + cls, textContent: word }),
           ...(f.tracks > 0 ? [el('span', { className: 'badge bad', textContent: plural(f.tracks, 'piste à retirer', 'pistes à retirer') })] : f.tracks === null ? [el('span', { className: 'badge warn', textContent: 'Pistes pas analysées' })] : []),
           el('span', { className: 'muted', textContent: fmtBytes(f.size) })),
-        ...(f.destination ? [el('div', { className: 'dest' }, el('s', { textContent: f.path }), el('br'), el('span', { className: 'to', textContent: '→ ' + f.destination }))] : [])),
-      b);
+        el('div', { className: 'dest' }, ...(rename ? [el('s', { textContent: f.path }), el('br'), el('span', { className: 'to', textContent: '→ ' + f.destination })] : [el('span', { className: 'mono', textContent: f.path })]))),
+      acts);
     row.dataset.p = f.path;
     return row;
   }
@@ -1569,6 +1817,8 @@
   }
 
   $('tChange').onclick = () => tG && openGroup(tG);
+  $('tScan').onclick = () => tG && startScan([tG.folder], $('tMsg'));
+  $('tBack').onclick = () => nav(homeHash(tG?.library ?? libFolder));
   $('tRename').onclick = () => preparePlan(tFiles.map(f => f.path), $('tMsg'));
   $('tClean').onclick = () => {
     const dirty = tFiles.filter(f => f.tracks > 0);
@@ -1685,7 +1935,7 @@
   }
 
   async function idxPage(state, cursor) {
-    const r = await api(`/api/index/items?state=${state}&limit=${IDX_PAGE}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''));
+    const r = await api(`/api/index/items?state=${state}&limit=${IDX_PAGE}${pfx()}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''));
     return r.ok ? { items: r.data.items, next: r.data.next ?? null, error: '' } : { items: [], next: cursor, error: r.error };
   }
   const loadedNote = () => say($('renameStatus'), `${fileRows().length} chargé(s)` + (idxNext ? ', d\'autres sont disponibles' : '') + '.');

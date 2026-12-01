@@ -373,6 +373,24 @@ describe('routes /api/index/clean, /errors et lot depuis l’index', () => {
     expect((await app.inject({ url: '/api/index/errors' })).json()).toEqual({ items: [], paths: [] });
   });
 
+  it('clean et lot fromIndex : `prefix` limite au dossier', async () => {
+    const t = await appWith(['Series/A/1 (2001).mkv', 'Series/A 2/2 (2002).mkv', 'Films/3 (2003).mkv']);
+    await t.scan();
+    t.cache.db.prepare('UPDATE files SET tracks_to_remove = 1, probed_at = ?').run(Date.now());
+    const paths = async (q: string) => (await app.inject({ url: `/api/index/clean?${q}` })).json().items.map((i: { path: string }) => i.path);
+    expect(await paths('prefix=Series%2FA')).toEqual(['Series/A/1 (2001).mkv']);
+    expect(await paths('prefix=Films%2F3%20(2003).mkv')).toEqual(['Films/3 (2003).mkv']);
+    expect(await paths('')).toHaveLength(3);
+    const counts = async (q: string) => (await app.inject({ url: `/api/index/clean?${q}` })).json().counts;
+    expect(await counts('prefix=Series%2FA')).toMatchObject({ files: 1, tracks: 1 }); // `Series/A 2` n'est pas sous `Series/A`
+    expect(await counts('prefix=Series')).toMatchObject({ files: 2, tracks: 2 });
+    expect(await counts('')).toMatchObject({ files: 3, tracks: 3 });
+    const post = (payload: object) => app.inject({ method: 'POST', url: '/api/media/strip-quebec/batch', payload });
+    expect((await post({ fromIndex: true, prefix: '../x' })).statusCode).toBe(400);
+    expect((await post({ fromIndex: true, prefix: 'Series/A' })).json()).toEqual({ started: true, total: 1 });
+    expect((await t.waitBatch()).items.map((i: { path: string }) => i.path)).toEqual(['Series/A/1 (2001).mkv']);
+  });
+
   it('lot : paths XOR fromIndex, rien à nettoyer = started false, 503 sans index', async () => {
     const t = await appWith(['Films/A (2001).mkv']);
     await t.scan();

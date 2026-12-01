@@ -60,25 +60,31 @@ export async function matchFilename(
   log: Logger = { warn: () => {} },
   cache?: SearchCache,
   forced?: MediaMatch,
+  /** Année lue dans le nom du dossier de la carte : départage des titres homonymes quand le nom du fichier n'en a pas. */
+  yearHint?: number,
 ): Promise<MatchOutcome> {
   const parsed = parseFilename(filename);
   if (!parsed.title) return { parsed, provider: null, matches: [], episodes: [] };
   // Association choisie à la main : pas de recherche, confiance maximale.
   if (forced) return withEpisodes(registry, parsed, forced.provider, [{ ...forced, score: 1 }], log, false);
 
-  const query: SearchQuery = {
-    title: parsed.title,
-    kind: parsed.kind,
-    ...(parsed.year ? { year: parsed.year } : {}),
+  const cached = (query: SearchQuery): Promise<SearchResult> => {
+    const key = JSON.stringify([requested, query]);
+    let pending = cache?.get(key);
+    if (!pending) {
+      pending = search(registry, requested, query, log);
+      cache?.set(key, pending);
+    }
+    return pending;
   };
-
-  const key = JSON.stringify([requested, query]);
-  let pending = cache?.get(key);
-  if (!pending) {
-    pending = search(registry, requested, query, log);
-    cache?.set(key, pending);
+  const year = parsed.year ?? yearHint;
+  let query: SearchQuery = { title: parsed.title, kind: parsed.kind, ...(year ? { year } : {}) };
+  let result = await cached(query);
+  // Année venue du dossier seulement (pas du fichier) et aucun résultat : elle est peut-être fausse, une seule recherche de repli sans année.
+  if (!parsed.year && year && !('error' in result) && result.raw.length === 0 && !result.failed) {
+    query = { title: parsed.title, kind: parsed.kind };
+    result = await cached(query);
   }
-  const result = await pending;
   if ('error' in result) return { parsed, provider: null, matches: [], episodes: [], error: result.error };
 
   return withEpisodes(registry, parsed, result.provider, rankMatches(query, result.raw), log, result.failed === true);

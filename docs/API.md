@@ -21,7 +21,7 @@ Trois sections indépendantes qui lisent le même index SQLite (`files` dans `me
 
 ## Nettoyer
 
-`GET /api/index/clean?cursor&limit` : fichiers qui ont au moins une piste à retirer (VFQ, audiodescription, autre langue que la VO et le français), triés par chemin. `limit` 1 à 1000 (défaut 200), `cursor` = `next` de la page précédente.
+`GET /api/index/clean?cursor&limit&prefix` : fichiers qui ont au moins une piste à retirer (VFQ, audiodescription, autre langue que la VO et le français), triés par chemin. `limit` 1 à 1000 (défaut 200), `cursor` = `next` de la page précédente.
 
 ```json
 {
@@ -31,7 +31,7 @@ Trois sections indépendantes qui lisent le même index SQLite (`files` dans `me
 }
 ```
 
-`counts.unprobed` : fichiers dont la sonde manque ou date d'une autre version de la règle de détection (le scan les sonde). Un fichier dont la sonde a échoué (illisible) n'est pas dans la liste et n'est pas retenté avant d'être modifié.
+`prefix` (dossier ou fichier relatif à MEDIA_ROOT) restreint `items` et `counts` à ce périmètre ; sans `prefix`, `counts` est global. `counts.unprobed` : fichiers dont la sonde manque ou date d'une autre version de la règle de détection (le scan les sonde). Un fichier dont la sonde a échoué (illisible) n'est pas dans la liste et n'est pas retenté avant d'être modifié.
 
 `POST /api/media/strip-quebec/batch` accepte maintenant exactement un de :
 

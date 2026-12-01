@@ -1,6 +1,16 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { cardFolder } from '../src/core/library.js';
 import { LibraryIndex } from '../src/server/libraryIndex.js';
+
+describe('cardFolder', () => {
+  it('premier dossier sous la bibliothèque ; un fichier à la racine d’une bibliothèque ou de MEDIA_ROOT est sa propre carte', () => {
+    expect(cardFolder('Series/Les Tortues Ninja 2003/Season 01/x.mkv')).toEqual({ folder: 'Series/Les Tortues Ninja 2003', library: 'Series' });
+    expect(cardFolder('Series/Show/x.mkv')).toEqual({ folder: 'Series/Show', library: 'Series' });
+    expect(cardFolder('Films/VolteFace (1997).mkv')).toEqual({ folder: 'Films/VolteFace (1997).mkv', library: 'Films' });
+    expect(cardFolder('Solo.mkv')).toEqual({ folder: 'Solo.mkv', library: '' });
+  });
+});
 
 function setup() {
   const db = new DatabaseSync(':memory:');
@@ -95,21 +105,49 @@ describe('LibraryIndex.markDuplicates : cas limites', () => {
   });
 });
 
-describe('LibraryIndex.groups', () => {
-  it('regroupe par association, dossier commun, plus faible score ; ignorés et sans correspondance écartés', () => {
+describe('LibraryIndex.groups : une carte par dossier de la bibliothèque', () => {
+  it('un groupe par (association, dossier) : deux dossiers au même titre restent deux cartes ; ignorés et sans correspondance écartés', () => {
     const t = setup();
     const put = (p: string, state: string, m: object | null) =>
       t.db.prepare("INSERT INTO files (path, size, mtime, state, match_json, fmt_hash) VALUES (?, 1, 1, ?, ?, 'f')").run(p, state, m ? JSON.stringify(m) : null);
     const show = (score: number) => ({ provider: 'tmdb', id: '7', title: 'Perdus', year: 1965, score, type: 'series' });
     put('Series/Perdus/S1/a.mkv', 'ok', show(1));
     put('Series/Perdus/S2/b.mkv', 'to_rename', show(0.5));
-    put('Films/Heat.mkv', 'ok', { provider: 'tmdb', id: '9', title: 'Heat', score: 0.9 });
+    put('Series/Perdus 2/S1/c.mkv', 'ok', show(1)); // même titre, autre dossier du NAS
+    put('Films/Heat (1995).mkv', 'ok', { provider: 'tmdb', id: '9', title: 'Heat', score: 0.9 });
+    put('Solo.mkv', 'ok', { provider: 'tmdb', id: '9', title: 'Heat', score: 0.8 }); // à la racine de MEDIA_ROOT
     put('Films/x.mkv', 'ignored', show(1));
     put('Films/y.mkv', 'no_match', null);
-    const g = t.index.groups().sort((a, b) => a.title.localeCompare(b.title));
-    expect(g.map((x) => [x.title, x.files, x.lowest, x.folder])).toEqual([['Heat', 1, 0.9, 'Films'], ['Perdus', 2, 0.5, 'Series/Perdus']]);
+    const g = t.index.groups().sort((a, b) => a.folder.localeCompare(b.folder));
+    expect(g.map((x) => [x.title, x.files, x.lowest, x.folder, x.library])).toEqual([
+      ['Heat', 1, 0.9, 'Films/Heat (1995).mkv', 'Films'],
+      ['Perdus', 2, 0.5, 'Series/Perdus', 'Series'],
+      ['Perdus', 1, 1, 'Series/Perdus 2', 'Series'],
+      ['Heat', 1, 0.8, 'Solo.mkv', ''],
+    ]);
     expect(g[1]!.states).toEqual({ ok: 1, to_rename: 1 });
-    expect(t.index.groupFiles('tmdb', '7')).toEqual(['Series/Perdus/S1/a.mkv', 'Series/Perdus/S2/b.mkv']);
+    expect(t.index.groupFiles('tmdb', '7', 'Series/Perdus')).toEqual(['Series/Perdus/S1/a.mkv', 'Series/Perdus/S2/b.mkv']);
+    expect(t.index.groupFiles('tmdb', '7', 'Series/Perdus 2')).toEqual(['Series/Perdus 2/S1/c.mkv']);
+    expect(t.index.groupFiles('tmdb', '9', 'Solo.mkv')).toEqual(['Solo.mkv']);
+    expect(t.index.groupFiles('tmdb', '7', 'Series')).toEqual([]); // une bibliothèque n'est pas une carte
+  });
+});
+
+describe('LibraryIndex : périmètre `prefix`', () => {
+  it('list et listClean ne renvoient que les chemins sous le dossier (ou le fichier) ; "Series/A" n’englobe pas "Series/A 2"', () => {
+    const t = setup();
+    for (const p of ['Series/A/1.mkv', 'Series/A/S2/2.mkv', 'Series/A 2/3.mkv', 'Series/B/4.mkv']) {
+      t.add(p, 'to_rename', null);
+      t.db.prepare('UPDATE files SET tracks_to_remove = 1 WHERE path = ?').run(p);
+    }
+    const src = (prefix?: string) => t.index.list('to_rename', undefined, 10, prefix).items.map((i) => i.source);
+    expect(src()).toHaveLength(4);
+    expect(src('Series/A')).toEqual(['Series/A/1.mkv', 'Series/A/S2/2.mkv']);
+    expect(src('Series/A/1.mkv')).toEqual(['Series/A/1.mkv']);
+    expect(src('Series')).toHaveLength(4);
+    expect(t.index.listClean(undefined, 10, 'Series/A').items.map((i) => i.path)).toEqual(['Series/A/1.mkv', 'Series/A/S2/2.mkv']);
+    expect(t.index.cleanPaths('Series/B')).toEqual(['Series/B/4.mkv']);
+    expect(t.index.cleanPaths()).toHaveLength(4);
   });
 });
 

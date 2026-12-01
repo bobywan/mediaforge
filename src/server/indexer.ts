@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import type { ProviderRegistry } from '../api/registry.js';
 import type { Config } from '../config/env.js';
-import { listDirectory, resolveInRoot, scanVideos } from '../core/library.js';
+import { isVideo, LibraryPathError, listDirectory, resolveInRoot, scanVideos, type LibraryEntry } from '../core/library.js';
 import { MediaToolError } from '../core/media/probe.js';
 import type { IndexResult, LibraryIndex } from './libraryIndex.js';
 import type { Logger } from './matchService.js';
@@ -14,6 +14,15 @@ const PROBE_BATCH = 200;
 
 export interface IndexerLog extends Logger {
   error(obj: object, msg?: string): void;
+}
+
+/** Entrée d'index d'un chemin ciblé s'il désigne un fichier vidéo ; `undefined` pour un dossier (parcouru ensuite par `scanVideos`). */
+async function videoFile(root: string, rel: string): Promise<LibraryEntry | undefined> {
+  const { abs, rel: real } = await resolveInRoot(root, rel);
+  const st = await stat(abs);
+  if (st.isDirectory()) return undefined;
+  if (!st.isFile() || !isVideo(abs)) throw new LibraryPathError('Le chemin doit désigner un dossier ou un fichier vidéo.', 400);
+  return { name: real.split('/').pop()!, path: real, type: 'file', size: st.size, mtimeMs: st.mtimeMs };
 }
 
 /** Verdict d'index pour un élément de plan. Un fichier n'est « ok » (liste blanche) que si le nom est déjà le bon ET la correspondance sûre. */
@@ -82,10 +91,13 @@ export class Indexer {
     return this.current !== undefined;
   }
 
-  /** Lance un run en arrière-plan ; `false` si un run est déjà en cours (ou si l'indexeur est arrêté). */
-  start(): boolean {
+  /**
+   * Lance un run en arrière-plan ; `false` si un run est déjà en cours (ou si l'indexeur est arrêté).
+   * `paths` (scan ciblé, issus de `resolveTargets`) : seulement ces dossiers ou fichiers, sans toucher au choix de dossiers enregistré.
+   */
+  start(paths?: string[]): boolean {
     if (this.current || this.stopped) return false;
-    this.current = this.run().finally(() => {
+    this.current = this.run(paths).finally(() => {
       this.current = undefined;
     });
     return true;
@@ -99,6 +111,19 @@ export class Indexer {
   /** Dossiers de premier niveau de MEDIA_ROOT, proposés au choix. */
   async availableFolders(): Promise<string[]> {
     return (await listDirectory(this.config.mediaRoot)).entries.filter((e) => e.type === 'dir').map((e) => e.name);
+  }
+
+  /** Valide les chemins d'un scan ciblé (dossier ou fichier vidéo sous MEDIA_ROOT, jamais la racine) et les renvoie sous leur forme réelle, sans doublon. Lève `LibraryPathError`. */
+  async resolveTargets(paths: string[]): Promise<string[]> {
+    const out = new Set<string>();
+    for (const p of paths) {
+      const { abs, rel } = await resolveInRoot(this.config.mediaRoot, p);
+      const st = await stat(abs).catch(() => undefined);
+      if (!rel || !st) throw new LibraryPathError('Chemin invalide.', 400);
+      if (!st.isDirectory() && !(st.isFile() && isVideo(abs))) throw new LibraryPathError('Le chemin doit désigner un dossier ou un fichier vidéo.', 400);
+      out.add(rel);
+    }
+    return [...out];
   }
 
   /** Résolu quand aucun run n'est en cours. */
@@ -131,15 +156,15 @@ export class Indexer {
   }
 
   /** Vérifie les fichiers `pending` auprès des fournisseurs, par lots. */
-  private async verify(maxMtime: number, fmt: string): Promise<void> {
+  private async verify(maxMtime: number, fmt: string, within?: string[]): Promise<void> {
     const { config } = this;
-    this.tooRecent = this.index.countTooRecent(maxMtime);
-    const eligible = this.index.counts().pending - this.tooRecent;
+    this.tooRecent = this.index.countTooRecent(maxMtime, within);
+    const eligible = this.index.countPending(within) - this.tooRecent;
     this.progress.phase = 'verifying';
     this.progress.toVerify = config.scanDrain ? eligible : Math.min(eligible, config.scanBatch);
     this.progress.updatedAt = Date.now();
     while (!this.stopped) {
-      const todo = this.index.pending(config.scanBatch, maxMtime);
+      const todo = this.index.pending(config.scanBatch, maxMtime, within);
       if (todo.length === 0) return;
       const { items, transient } = await planFiles(this.registry, config, todo, 'auto', this.log);
       const results = new Map<string, IndexResult>();
@@ -155,7 +180,7 @@ export class Indexer {
       }
       // Garde-fou : le premier chemin du lot (le plus petit) est toujours pending = le lot n'a rien réduit, on s'arrête plutôt que de boucler.
       // Même seuil que le lot : les fichiers trop récents ne comptent pas, et un lot qui n'en contient que s'arrête dès `todo` vide.
-      if (!config.scanDrain || this.index.pending(1, maxMtime)[0] === todo[0]) return;
+      if (!config.scanDrain || this.index.pending(1, maxMtime, within)[0] === todo[0]) return;
     }
   }
 
@@ -164,12 +189,12 @@ export class Indexer {
    * la section Nettoyer lit l'index sans re-scan. Un fichier inchangé a déjà sa sonde (voir `LibraryIndex.touch`) et n'est pas revu.
    * shortcut: une sonde en échec (fichier illisible) est notée sans résultat et n'est retentée qu'après modification du fichier ; ajouter un délai de reprise si besoin.
    */
-  private async probe(): Promise<void> {
+  private async probe(within?: string[]): Promise<void> {
     const { probes, config } = this;
     if (!probes) return;
     this.progress.phase = 'probing';
-    this.progress.toProbe = this.index.cleanCounts(true).unprobed;
-    for (let rows = this.index.unprobed(PROBE_BATCH); rows.length > 0 && !this.stopped; rows = this.index.unprobed(PROBE_BATCH)) {
+    this.progress.toProbe = this.index.cleanCounts(true, within).unprobed;
+    for (let rows = this.index.unprobed(PROBE_BATCH, within); rows.length > 0 && !this.stopped; rows = this.index.unprobed(PROBE_BATCH, within)) {
       for (const { path: rel, originalLanguage } of rows) {
         if (this.stopped) return;
         try {
@@ -190,7 +215,7 @@ export class Indexer {
     }
   }
 
-  private async run(): Promise<void> {
+  private async run(targets?: string[]): Promise<void> {
     this.lastError = null;
     this.tooRecent = 0;
     const now = Date.now();
@@ -205,10 +230,17 @@ export class Indexer {
         skipped++;
         this.log.warn({ err, dir: rel }, 'Dossier illisible, ignoré');
       };
-      // Les dossiers choisis (SCAN_FOLDERS) ou toute la racine ; un dossier en échec est loggé et le scan passe au suivant.
-      for (const folder of this.scanFolders().length ? this.scanFolders() : ['']) {
+      // Scan ciblé : les chemins demandés ; sinon les dossiers choisis (SCAN_FOLDERS) ou toute la racine. Un dossier en échec est loggé et le scan passe au suivant.
+      for (const folder of targets ?? (this.scanFolders().length ? this.scanFolders() : [''])) {
         let cursor: string | undefined;
         try {
+          const file = targets ? await videoFile(config.mediaRoot, folder) : undefined;
+          if (file) {
+            this.index.touch([file], fmt);
+            seen.add(file.path);
+            this.progress.found = seen.size;
+            continue;
+          }
           do {
             if (this.stopped) return;
             const page = await scanVideos(config.mediaRoot, folder, { cursor, maxDepth: config.maxScanDepth, onError });
@@ -224,13 +256,14 @@ export class Indexer {
       }
       if (skipped > 0) this.lastError = `${skipped} dossier(s) ignoré(s) car illisible(s) : voir les logs.`;
       // Parcours complet et sans erreur. Racine vide = dossier probablement démonté ; dossier ignoré = ses fichiers ne sont pas « disparus » : on ne vide pas l'index.
-      if (seen.size > 0 && skipped === 0) this.index.purge(seen);
+      // Scan ciblé : seuls les fichiers du périmètre peuvent disparaître, les autres n'ont pas été parcourus.
+      if (seen.size > 0 && skipped === 0) this.index.purge(seen, targets);
 
       // Seuil fixé pour tout le run : un fichier qui mûrit en cours de route attend le run suivant (la garde anti-boucle reste cohérente).
       const maxMtime = config.scanMinAgeMinutes > 0 ? now - config.scanMinAgeMinutes * 60_000 : Number.MAX_SAFE_INTEGER;
-      await this.verify(maxMtime, fmt);
+      await this.verify(maxMtime, fmt, targets);
       // Même après un fournisseur en panne : la sonde est locale et ne dépend que des fichiers déjà vérifiés.
-      await this.probe();
+      await this.probe(targets);
     } catch (err) {
       this.lastError = err instanceof Error ? err.message : String(err);
       this.log.error({ err }, "Échec du scan de l'index");

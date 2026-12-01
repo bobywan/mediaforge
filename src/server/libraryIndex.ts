@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
-import type { LibraryEntry } from '../core/library.js';
+import { cardFolder, type LibraryEntry } from '../core/library.js';
 import { DETECTION_VERSION } from '../core/media/probe.js';
 import { VIDEO_EXTENSIONS } from '../core/parser/patterns.js';
 import { REVIEW_THRESHOLD, type PlanItem } from './planService.js';
@@ -27,7 +27,7 @@ const EXTRA_COLUMNS: [name: string, type: string][] = [
   ['probe_detection', 'INTEGER'],
 ];
 
-export type LibraryGroup = NonNullable<PlanItem['match']> & { files: number; lowest: number; folder: string; states: Partial<Record<IndexState, number>> };
+export type LibraryGroup = NonNullable<PlanItem['match']> & { files: number; lowest: number; folder: string; library: string; states: Partial<Record<IndexState, number>> };
 
 export type ErrorKind = 'strip' | 'rename';
 export interface BatchError {
@@ -50,6 +50,19 @@ const claimKey = (destination: string): string => {
   const ext = path.posix.extname(destination);
   return (VIDEO_EXTENSIONS.has(ext.slice(1).toLowerCase()) ? destination.slice(0, -ext.length) : destination).toLowerCase();
 };
+
+/**
+ * Restreint une requête aux chemins sous ces dossiers ou égaux à ces fichiers (relatifs à MEDIA_ROOT) ; sans périmètre, aucune restriction.
+ * L'intervalle [`d/`, `d0`) couvre tout ce qui commence par `d/` ('0' suit '/') : `Series/A` n'englobe pas `Series/A 2`.
+ */
+function scopeSql(within?: string | string[]): { sql: string; args: string[] } {
+  const list = typeof within === 'string' ? [within] : within;
+  if (!list?.length) return { sql: '', args: [] };
+  return {
+    sql: ` AND (${list.map(() => '(path = ? OR (path >= ? AND path < ?))').join(' OR ')})`,
+    args: list.flatMap((w) => [w, `${w}/`, `${w}0`]),
+  };
+}
 
 interface Claim {
   path: string;
@@ -87,14 +100,31 @@ export class LibraryIndex {
       kind TEXT NOT NULL, path TEXT NOT NULL, message TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, path))`);
   }
 
-  /** Dossiers choisis dans l'interface ; `null` = jamais choisi (la variable SCAN_FOLDERS s'applique). Liste vide = tout. */
-  getScanFolders(): string[] | null {
-    const row = this.db.prepare("SELECT value FROM settings WHERE key = 'scan_folders'").get() as { value: string } | undefined;
+  private getSetting(key: string): string[] | null {
+    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
     return row ? (JSON.parse(row.value) as string[]) : null;
   }
 
+  private setSetting(key: string, value: string[]): void {
+    this.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, JSON.stringify(value));
+  }
+
+  /** Dossiers choisis dans l'interface ; `null` = jamais choisi (la variable SCAN_FOLDERS s'applique). Liste vide = tout. */
+  getScanFolders(): string[] | null {
+    return this.getSetting('scan_folders');
+  }
+
   setScanFolders(folders: string[]): void {
-    this.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('scan_folders', ?)").run(JSON.stringify(folders));
+    this.setSetting('scan_folders', folders);
+  }
+
+  /** Bibliothèques affichées dans la barre latérale (préférence d'affichage, ne filtre aucune donnée) ; liste vide = toutes. */
+  getVisibleLibraries(): string[] {
+    return this.getSetting('visible_libraries') ?? [];
+  }
+
+  setVisibleLibraries(libraries: string[]): void {
+    this.setSetting('visible_libraries', libraries);
   }
 
   /** Tout ou rien : un seul commit pour un lot (sans transaction, chaque écriture serait un fsync). */
@@ -143,15 +173,23 @@ export class LibraryIndex {
     if (changed) this.markDuplicates(); // un fichier modifié quitte son groupe de doublons, même s'il reste en attente
   }
 
-  /** Chemins à (re)vérifier, au plus `limit`, par ordre alphabétique ; ceux modifiés après `maxMtime` (ms) sont écartés (trop récents). */
-  pending(limit: number, maxMtime = Number.MAX_SAFE_INTEGER): string[] {
-    const rows = this.db.prepare("SELECT path FROM files WHERE state = 'pending' AND mtime <= ? ORDER BY path LIMIT ?").all(maxMtime, limit);
+  /** Chemins à (re)vérifier, au plus `limit`, par ordre alphabétique ; ceux modifiés après `maxMtime` (ms) sont écartés (trop récents). `within` : seulement sous ces dossiers ou fichiers. */
+  pending(limit: number, maxMtime = Number.MAX_SAFE_INTEGER, within?: string[]): string[] {
+    const { sql, args } = scopeSql(within);
+    const rows = this.db.prepare(`SELECT path FROM files WHERE state = 'pending' AND mtime <= ?${sql} ORDER BY path LIMIT ?`).all(maxMtime, ...args, limit);
     return rows.map((r) => r.path as string);
   }
 
+  /** Nombre de fichiers `pending` (dans le périmètre `within`, sinon tous). */
+  countPending(within?: string[]): number {
+    const { sql, args } = scopeSql(within);
+    return Number((this.db.prepare(`SELECT COUNT(*) AS n FROM files WHERE state = 'pending'${sql}`).get(...args) as { n: number }).n);
+  }
+
   /** Nombre de fichiers `pending` modifiés après `maxMtime` (ms) : ceux que `pending(limit, maxMtime)` écarte. */
-  countTooRecent(maxMtime: number): number {
-    return Number((this.db.prepare("SELECT COUNT(*) AS n FROM files WHERE state = 'pending' AND mtime > ?").get(maxMtime) as { n: number }).n);
+  countTooRecent(maxMtime: number, within?: string[]): number {
+    const { sql, args } = scopeSql(within);
+    return Number((this.db.prepare(`SELECT COUNT(*) AS n FROM files WHERE state = 'pending' AND mtime > ?${sql}`).get(maxMtime, ...args) as { n: number }).n);
   }
 
   /** Enregistre le verdict ; sans effet si la ligne n'est plus `pending` (ignorée ou supprimée entre-temps). */
@@ -170,47 +208,43 @@ export class LibraryIndex {
   }
 
   /**
-   * Bibliothèque vue par association : un groupe par (fournisseur, id), tous états confondus sauf ignoré.
-   * `folder` : dossier commun à tous les fichiers du groupe ; `lowest` : le plus faible score de confiance.
+   * Bibliothèque vue par carte : un groupe par (fournisseur, id, dossier), tous états confondus sauf ignoré. Un dossier du NAS = une carte,
+   * même si deux dossiers sont associés au même titre. `folder` : voir `cardFolder` ; `lowest` : le plus faible score de confiance.
    * shortcut: relit toutes les lignes appariées à chaque appel (quelques ms pour ~10 000 fichiers) ; à matérialiser au-delà.
    */
   groups(): LibraryGroup[] {
     const rows = this.db.prepare("SELECT path, state, match_json FROM files WHERE match_json IS NOT NULL AND state != 'ignored' ORDER BY path").all() as unknown as Pick<Row, 'path' | 'state' | 'match_json'>[];
-    const out = new Map<string, LibraryGroup & { dirs: string[][] }>();
+    const out = new Map<string, LibraryGroup>();
     for (const r of rows) {
       const m = JSON.parse(r.match_json!) as NonNullable<PlanItem['match']>;
-      const key = `${m.provider}:${m.id}`;
-      const dir = path.posix.dirname(r.path) === '.' ? [] : path.posix.dirname(r.path).split('/');
+      const card = cardFolder(r.path);
+      const key = [m.provider, m.id, card.folder].join('\0');
       const g = out.get(key);
-      if (!g) out.set(key, { ...m, files: 1, lowest: m.score, folder: '', states: { [r.state]: 1 }, dirs: [dir] });
+      if (!g) out.set(key, { ...m, ...card, files: 1, lowest: m.score, states: { [r.state]: 1 } });
       else {
         g.files++;
         g.lowest = Math.min(g.lowest, m.score);
         g.states[r.state] = (g.states[r.state] ?? 0) + 1;
-        g.dirs.push(dir);
       }
     }
-    return [...out.values()].map(({ dirs, ...g }) => {
-      let n = dirs[0]!.length;
-      for (const d of dirs) while (n > 0 && d.slice(0, n).join('/') !== dirs[0]!.slice(0, n).join('/')) n--;
-      return { ...g, folder: dirs[0]!.slice(0, n).join('/') };
-    });
+    return [...out.values()];
   }
 
-  /** Chemins des fichiers (hors ignorés) associés à (fournisseur, id) : de quoi re-planifier tout le groupe. */
-  groupFiles(provider: string, id: string): string[] {
-    return this.groupDetails(provider, id).map((f) => f.path);
+  /** Chemins des fichiers (hors ignorés) d'une carte (fournisseur, id, dossier) : de quoi re-planifier toute la carte. */
+  groupFiles(provider: string, id: string, folder: string): string[] {
+    return this.groupDetails(provider, id, folder).map((f) => f.path);
   }
 
-  /** Fichiers (hors ignorés) d'une association avec leur état : page détail du titre. `tracks` : pistes à retirer, null = pas encore sondé. */
-  groupDetails(provider: string, id: string): { path: string; size: number; state: IndexState; destination: string | null; tracks: number | null }[] {
+  /** Fichiers (hors ignorés) d'une carte avec leur état : page détail du titre. `tracks` : pistes à retirer, null = pas encore sondé. */
+  groupDetails(provider: string, id: string, folder: string): { path: string; size: number; state: IndexState; destination: string | null; tracks: number | null }[] {
+    const { sql, args } = scopeSql(folder);
     const rows = this.db
-      .prepare("SELECT path, size, state, destination, tracks_to_remove AS tracks, match_json FROM files WHERE match_json IS NOT NULL AND state != 'ignored' ORDER BY path")
-      .all() as unknown as (Row & { tracks: number | null })[];
+      .prepare(`SELECT path, size, state, destination, tracks_to_remove AS tracks, match_json FROM files WHERE match_json IS NOT NULL AND state != 'ignored'${sql} ORDER BY path`)
+      .all(...args) as unknown as (Row & { tracks: number | null })[];
     return rows
       .filter((r) => {
         const m = JSON.parse(r.match_json!) as NonNullable<PlanItem['match']>;
-        return m.provider === provider && m.id === id;
+        return m.provider === provider && m.id === id && cardFolder(r.path).folder === folder; // `folder` doit être une carte, pas une bibliothèque
       })
       .map((r) => ({ path: r.path, size: r.size, state: r.state, destination: r.destination, tracks: r.tracks }));
   }
@@ -267,12 +301,13 @@ export class LibraryIndex {
     });
   }
 
-  /** Supprime les lignes dont le chemin n'est pas dans `seen` ; renvoie leur nombre. */
-  purge(seen: Set<string>): number {
+  /** Supprime les lignes dont le chemin n'est pas dans `seen` ; renvoie leur nombre. `within` (scan ciblé) : jamais celles hors de ces dossiers ou fichiers, que le scan n'a pas parcourus. */
+  purge(seen: Set<string>, within?: string[]): number {
     const del = this.db.prepare('DELETE FROM files WHERE path = ?');
+    const { sql, args } = scopeSql(within);
     let n = 0;
     this.tx(() => {
-      for (const r of this.db.prepare('SELECT path FROM files').all()) {
+      for (const r of this.db.prepare(`SELECT path FROM files WHERE 1 = 1${sql}`).all(...args)) {
         if (!seen.has(r.path as string)) n += Number(del.run(r.path as string).changes);
       }
     });
@@ -300,10 +335,11 @@ export class LibraryIndex {
   private static readonly UNPROBED = 'probed_at IS NULL OR probe_detection IS NOT ?';
 
   /** Fichiers à sonder, au plus `limit` : seulement les vérifiés (pas `pending`), la VO n'étant connue qu'ensuite. */
-  unprobed(limit: number): { path: string; originalLanguage: string | null }[] {
+  unprobed(limit: number, within?: string[]): { path: string; originalLanguage: string | null }[] {
+    const { sql, args } = scopeSql(within);
     return this.db
-      .prepare(`SELECT path, original_language AS originalLanguage FROM files WHERE state != 'pending' AND (${LibraryIndex.UNPROBED}) ORDER BY path LIMIT ?`)
-      .all(DETECTION_VERSION, limit) as never;
+      .prepare(`SELECT path, original_language AS originalLanguage FROM files WHERE state != 'pending' AND (${LibraryIndex.UNPROBED})${sql} ORDER BY path LIMIT ?`)
+      .all(DETECTION_VERSION, ...args, limit) as never;
   }
 
   /** Mémorise le nombre de pistes à retirer (`null` : sonde en échec, non retentée avant modification du fichier). Ne touche ni la taille ni la date de la ligne : un fichier modifié depuis le scan reste à re-vérifier. */
@@ -315,26 +351,29 @@ export class LibraryIndex {
     return this.db.prepare('SELECT size, mtime, probed_at AS probedAt, probe_detection AS detection FROM files WHERE path = ?').get(path) as never;
   }
 
-  /** Chemins de tous les fichiers à nettoyer, par ordre alphabétique. */
-  cleanPaths(): string[] {
-    return this.db.prepare('SELECT path FROM files WHERE tracks_to_remove > 0 ORDER BY path').all().map((r) => r.path as string);
+  /** Chemins de tous les fichiers à nettoyer, par ordre alphabétique ; `prefix` : seulement sous ce dossier (ou ce fichier). */
+  cleanPaths(prefix?: string): string[] {
+    const { sql, args } = scopeSql(prefix);
+    return this.db.prepare(`SELECT path FROM files WHERE tracks_to_remove > 0${sql} ORDER BY path`).all(...args).map((r) => r.path as string);
   }
 
-  /** Une page de fichiers à nettoyer, triée par chemin ; `next` : dernier chemin de la page s'il en reste. */
-  listClean(cursor: string | undefined, limit: number): { items: CleanItem[]; next: string | null } {
+  /** Une page de fichiers à nettoyer, triée par chemin ; `next` : dernier chemin de la page s'il en reste. `prefix` : seulement sous ce dossier (ou ce fichier). */
+  listClean(cursor: string | undefined, limit: number, prefix?: string): { items: CleanItem[]; next: string | null } {
+    const { sql, args } = scopeSql(prefix);
     const rows = this.db
-      .prepare('SELECT path, size, mtime, tracks_to_remove AS tracks, probed_at AS probedAt FROM files WHERE tracks_to_remove > 0 AND path > ? ORDER BY path LIMIT ?')
-      .all(cursor ?? '', limit + 1) as unknown as CleanItem[];
+      .prepare(`SELECT path, size, mtime, tracks_to_remove AS tracks, probed_at AS probedAt FROM files WHERE tracks_to_remove > 0 AND path > ?${sql} ORDER BY path LIMIT ?`)
+      .all(cursor ?? '', ...args, limit + 1) as unknown as CleanItem[];
     const items = rows.slice(0, limit);
     return { items, next: rows.length > limit ? items[limit - 1]!.path : null };
   }
 
-  /** `unprobed` : fichiers sans sonde à jour ; avec `eligible`, seulement ceux que le scan peut sonder (déjà vérifiés). */
-  cleanCounts(eligible = false): { files: number; tracks: number; bytes: number; unprobed: number } {
+  /** `unprobed` : fichiers sans sonde à jour ; avec `eligible`, seulement ceux que le scan peut sonder (déjà vérifiés) ; `within` : seulement sous ces dossiers ou fichiers. */
+  cleanCounts(eligible = false, within?: string | string[]): { files: number; tracks: number; bytes: number; unprobed: number } {
+    const scope = scopeSql(within);
     const clean = this.db
-      .prepare('SELECT COUNT(*) AS files, COALESCE(SUM(tracks_to_remove), 0) AS tracks, COALESCE(SUM(size), 0) AS bytes FROM files WHERE tracks_to_remove > 0')
-      .get() as Record<string, number>;
-    const un = this.db.prepare(`SELECT COUNT(*) AS n FROM files WHERE ${eligible ? "state != 'pending' AND " : ''}(${LibraryIndex.UNPROBED})`).get(DETECTION_VERSION) as { n: number };
+      .prepare(`SELECT COUNT(*) AS files, COALESCE(SUM(tracks_to_remove), 0) AS tracks, COALESCE(SUM(size), 0) AS bytes FROM files WHERE tracks_to_remove > 0${scope.sql}`)
+      .get(...scope.args) as Record<string, number>;
+    const un = this.db.prepare(`SELECT COUNT(*) AS n FROM files WHERE ${eligible ? "state != 'pending' AND " : ''}(${LibraryIndex.UNPROBED})${scope.sql}`).get(DETECTION_VERSION, ...scope.args) as { n: number };
     return { files: Number(clean.files), tracks: Number(clean.tracks), bytes: Number(clean.bytes), unprobed: Number(un.n) };
   }
 
@@ -387,15 +426,17 @@ export class LibraryIndex {
     return out;
   }
 
-  /** Une page triée par chemin ; `next` est le dernier chemin de la page s'il en reste. Les `duplicate` portent `duplicateOf` : les autres fichiers de leur groupe. */
+  /** Une page triée par chemin ; `next` est le dernier chemin de la page s'il en reste. Les `duplicate` portent `duplicateOf` : les autres fichiers de leur groupe. `prefix` : seulement sous ce dossier (ou ce fichier). */
   list(
     state: 'to_rename' | 'no_match' | 'conflict' | 'duplicate' | 'ignored',
     cursor: string | undefined,
     limit: number,
+    prefix?: string,
   ): { items: PlanItem[]; next: string | null } {
+    const { sql, args } = scopeSql(prefix);
     const rows = this.db
-      .prepare('SELECT * FROM files WHERE state = ? AND path > ? ORDER BY path LIMIT ?')
-      .all(state, cursor ?? '', limit + 1) as unknown as Row[];
+      .prepare(`SELECT * FROM files WHERE state = ? AND path > ?${sql} ORDER BY path LIMIT ?`)
+      .all(state, cursor ?? '', ...args, limit + 1) as unknown as Row[];
     const page = rows.slice(0, limit);
     const groups = state === 'duplicate' && page.length > 0 ? this.claims() : undefined;
     const items = page.map((r): PlanItem => {
