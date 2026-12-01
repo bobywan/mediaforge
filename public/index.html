@@ -3,249 +3,381 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="dark">
   <title>MediaForge</title>
+  <link rel="icon" href="data:,">
   <style>
-    /* Palette et règles : docs/DESIGN.md. Un seul accent (Electric Sprout), pas d'ombre sauf la barre flottante, rythme 8 px. */
+    /* Charte : docs/DESIGN.md (sombre, accent ambre, mobile d'abord ; sidebar dès 1024 px). Aucune ressource externe. */
     :root {
-      --forest: #122314; --moss: #273f2b; --fern: #b7bda5; --sprout: #68ef3f;
-      --wash: #e7f9dd; --mist: #d9deca; --onyx: #30322a; --white: #fff; --bone: #f2f5eb; --stone: #d6d6d6; --carbon: #222;
+      --bg: #111317; --s-lowest: #0c0e12; --s-low: #1a1c20; --s: #1e2024; --s-high: #282a2e; --s-highest: #333539;
+      --on: #e2e2e8; --on-var: #d6c4ad; --outline: #9e8e7a; --outline-var: #514534;
+      --primary: #ffbd49; --on-primary: #281900; --primary-c: #e5a00d; --secondary: #4edea3; --err: #ffb4ab; --err-c: #93000a; --on-err-c: #ffdad6;
       --font: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-      color-scheme: light;
+      --nav-h: 56px; --tabs: 64px; color-scheme: dark;
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    html { scroll-padding-top: calc(104px + var(--act, 0px)); } /* la barre flottante ne masque pas l'élément qui prend le focus */
-    body { margin: 0; font: 400 16px/1.5 var(--font); background: var(--white); color: var(--onyx); }
-    h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
-    h2 { font-size: 24px; } h3 { font-size: 18px; }
+    html { scroll-padding-top: 160px; }
+    body { margin: 0; font: 400 16px/1.5 var(--font); background: var(--bg); color: var(--on); padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; }
+    h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+    h1 { font-size: 28px; } h2 { font-size: 20px; } h3 { font-size: 16px; }
     p { margin: 0; }
-    a { color: var(--carbon); }
-    .muted { color: var(--moss); font-size: 14px; }
-    .mono { font-family: var(--mono); font-size: 13px; word-break: break-all; }
+    a { color: var(--primary); }
+    .muted { color: var(--on-var); font-size: 14px; }
+    .mono { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .skip { position: absolute; left: 16px; top: -64px; z-index: 100; background: var(--sprout); color: var(--onyx); padding: 8px 16px; border-radius: 28px; }
+    .skip { position: absolute; left: 16px; top: -64px; z-index: 100; background: var(--primary); color: var(--on-primary); padding: 8px 16px; border-radius: 8px; }
     .skip:focus { top: 8px; }
-
-    /* Focus : anneau clair sur fond sombre ; sur fond clair, trait sombre doublé d'un halo vert (le vert seul est trop pâle sur blanc). */
-    :focus-visible { outline: 2px solid var(--onyx); outline-offset: 2px; box-shadow: 0 0 0 5px var(--sprout); }
-    #top :focus-visible, .hero :focus-visible { outline-color: var(--sprout); box-shadow: none; }
-    #top .task :focus-visible { outline-color: var(--onyx); box-shadow: 0 0 0 5px var(--sprout); } /* les tâches sont des cartes blanches dans la barre sombre */
-    input.sr:focus-visible + .btn { outline: 2px solid var(--onyx); outline-offset: 2px; box-shadow: 0 0 0 5px var(--sprout); } /* le champ fichier est masqué : son bouton porte le focus */
+    .i { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    input.sr:focus-visible + .btn { outline: 2px solid var(--primary); outline-offset: 2px; } /* le champ fichier est masqué : son bouton porte le focus */
 
     /* Boutons */
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 24px; border-radius: 28px; border: 1px solid var(--onyx); background: transparent; color: var(--onyx); font: 500 16px/1.2 var(--font); cursor: pointer; text-align: center; }
-    .btn:hover:not(:disabled) { background: var(--bone); }
-    .btn.primary { background: var(--sprout); border-color: var(--sprout); }
-    .btn.primary:hover:not(:disabled) { background: var(--sprout); text-decoration: underline; }
-    .btn.danger { border-width: 2px; padding: 7px 23px; }
-    .btn.ghost { border-color: transparent; padding: 8px 16px; text-decoration: underline; }
-    .btn.mini { padding: 0 16px; font-size: 14px; border-radius: 8px; }
-    .btn:disabled { background: var(--stone); border-color: var(--stone); color: #5b5e52; cursor: not-allowed; text-decoration: none; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 16px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 20px; border-radius: 8px; border: 1px solid var(--outline-var); background: var(--s-high); color: var(--on); font: 500 15px/1.2 var(--font); cursor: pointer; text-align: center; text-decoration: none; }
+    .btn:hover:not(:disabled) { background: var(--s-highest); border-color: var(--outline); }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 700; }
+    .btn.primary:hover:not(:disabled) { background: var(--primary-c); border-color: var(--primary-c); }
+    .btn.danger { background: var(--err-c); border-color: var(--err-c); color: var(--on-err-c); font-weight: 700; }
+    .btn.danger:hover:not(:disabled) { background: #b3121a; border-color: #b3121a; }
+    .btn.ghost { background: transparent; border-color: transparent; color: var(--primary); }
+    .btn.ghost:hover:not(:disabled) { background: var(--s-high); border-color: transparent; }
+    .btn.mini { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 16px; }
     .actions .grow { flex: 1 1 auto; }
 
     /* Champs, pastilles de filtre, badges */
-    input[type=text], input[type=search], select { font: inherit; min-height: 40px; padding: 8px 16px; border: 1px solid var(--fern); border-radius: 24px; background: var(--white); color: var(--onyx); min-width: 0; }
-    input[type=text]:focus, input[type=search]:focus, select:focus { border-color: var(--sprout); }
-    input[type=checkbox] { width: 24px; height: 24px; margin: 0; accent-color: var(--onyx); cursor: pointer; }
-    label.cb { display: inline-grid; place-items: center; width: 40px; height: 40px; cursor: pointer; }
-    label.cb.txt { width: auto; grid-auto-flow: column; gap: 8px; padding-right: 8px; }
+    input[type=text], input[type=search], select { font: inherit; min-height: 44px; padding: 8px 16px; border: 1px solid var(--outline-var); border-radius: 8px; background: var(--s-lowest); color: var(--on); min-width: 0; }
+    input[type=text]:focus, input[type=search]:focus, select:focus { border-color: var(--primary); }
+    input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+    label.cb { display: inline-grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+    #folderList { gap: 0 12px; }
+    #folderList label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip { min-height: 40px; padding: 8px 16px; border-radius: 40px; border: 1px solid var(--onyx); background: transparent; color: var(--onyx); font: inherit; font-size: 14px; cursor: pointer; }
-    .chip:hover { background: var(--bone); }
-    .chip[aria-pressed=true] { background: var(--onyx); color: var(--white); }
-    .chip[aria-pressed=true]::before { content: "✓ "; }
-    .badge { display: inline-block; padding: 4px 12px; border-radius: 20px; background: var(--wash); color: var(--moss); font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap; }
-    .badge.warn { background: transparent; border: 1px solid var(--onyx); color: var(--onyx); padding: 3px 11px; }
+    .chip { min-height: 44px; padding: 8px 16px; border-radius: 22px; border: 1px solid var(--outline-var); background: var(--s); color: var(--on); font: inherit; font-size: 14px; cursor: pointer; }
+    .chip:hover { background: var(--s-high); }
+    .chip[aria-pressed=true] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 700; }
+    .badge { --c: 78, 222, 163; display: inline-block; padding: 2px 10px; border-radius: 6px; background: rgba(var(--c), .14); border: 1px solid rgba(var(--c), .4); color: rgb(var(--c)); font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+    .badge.warn { --c: 255, 189, 73; }
+    .badge.bad { --c: 255, 180, 171; background: rgba(147, 0, 10, .45); }
+    .n { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--s-highest); color: var(--on); font-size: 12px; line-height: 20px; text-align: center; }
 
-    /* Barre flottante (seule ombre autorisée) et tâches de fond */
-    #top { position: fixed; inset: 24px 0 auto 0; z-index: 50; pointer-events: none; }
-    #top .in { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
-    #top .in > * { pointer-events: auto; }
-    #top nav { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; background: rgba(48, 50, 42, .9); color: var(--white); border-radius: 28px; padding: 8px 8px 8px 24px; box-shadow: 0 8px 32px rgba(0, 0, 0, .25); }
-    .brand { font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
-    .brand b { color: var(--sprout); font-weight: 700; }
-    #top nav ul { display: flex; align-items: center; gap: 4px; list-style: none; margin: 0 auto 0 0; padding: 0; }
-    #top nav li { display: flex; align-items: center; }
-    .step { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: 28px; border: 1px solid transparent; background: transparent; color: var(--white); font: inherit; cursor: pointer; }
-    .step:hover { border-color: var(--white); }
-    .step .n { background: var(--onyx); color: var(--white); border: 1px solid var(--fern); border-radius: 20px; padding: 0 8px; font-size: 12px; }
-    .step[aria-current=page] { background: var(--sprout); border-color: var(--sprout); color: var(--onyx); font-weight: 700; }
-    .step[aria-current] .n { border-color: var(--onyx); }
-    #activity { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-    .task { display: flex; gap: 16px; align-items: flex-start; background: var(--white); color: var(--onyx); border: 1px solid var(--onyx); border-radius: 16px; padding: 8px 16px; }
-    .task.stale, .task.lost, .task.error { border-width: 2px; padding: 7px 15px; }
+    /* Barre du haut, barre latérale, onglets mobiles */
+    #top { position: sticky; top: 0; z-index: 60; height: var(--nav-h); display: flex; align-items: center; gap: 12px; padding: 0 16px; background: rgba(17, 19, 23, .94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--s-high); }
+    .brand { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px; font-weight: 700; font-size: 18px; letter-spacing: -.02em; color: var(--on); text-decoration: none; flex: none; }
+    .brand b { color: var(--primary); }
+    .brand .i { width: 28px; height: 28px; }
+    .brand span { display: none; }
+    #searchForm { flex: 1; max-width: 420px; position: relative; }
+    #searchForm .i { position: absolute; left: 12px; top: 12px; width: 20px; height: 20px; color: var(--outline); pointer-events: none; }
+    #libQ { width: 100%; padding-left: 40px; background: var(--s-low); border-color: var(--s-highest); }
+    #pills { display: none; gap: 8px; align-items: center; margin-left: auto; }
+    #pills .badge { font-size: 13px; }
+    #side { display: none; }
+    #tabs { position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; height: calc(var(--tabs) + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); display: grid; grid-template-columns: repeat(5, 1fr); background: var(--s-low); border-top: 1px solid var(--s-high); }
+    .tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0; background: transparent; color: var(--on-var); font: inherit; font-size: 11px; cursor: pointer; }
+    .tab[aria-current=page] { color: var(--primary); box-shadow: inset 0 2px 0 var(--primary); }
+    .tab .n { position: absolute; top: 4px; left: 50%; margin-left: 6px; background: var(--primary); color: var(--on-primary); font-weight: 700; font-size: 11px; min-width: 18px; line-height: 18px; }
+    #activity { position: sticky; top: var(--nav-h); z-index: 50; display: flex; flex-direction: column; gap: 8px; padding: 0 16px; }
+    #activity:not(:empty) { padding-top: 12px; }
+
+    /* Tâches de fond */
+    .task { display: flex; gap: 12px; align-items: flex-start; background: var(--s-high); color: var(--on); border: 1px solid var(--outline-var); border-radius: 12px; padding: 8px 16px; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
+    .task.stale, .task.lost { border-color: var(--primary); }
+    .task.error { border-color: var(--err); }
     .task .ico { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-top: 4px; font-weight: 700; }
-    .task.run .ico, .task.stale .ico { border-radius: 50%; border: 3px solid var(--mist); border-top-color: var(--onyx); animation: spin .9s linear infinite; }
+    .task.run .ico, .task.stale .ico { border-radius: 50%; border: 3px solid var(--s-highest); border-top-color: var(--primary); animation: spin .9s linear infinite; }
     .task.stale .ico { animation-play-state: paused; }
     .task .body { flex: 1; min-width: 0; }
     .task .lbl { font-weight: 700; }
-    .task .meta, .task .cur { font-size: 13px; color: var(--moss); }
+    .task .meta, .task .cur { font-size: 13px; color: var(--on-var); }
     .task .cur { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .task .acts { display: flex; gap: 8px; align-items: center; }
-    .pb { height: 8px; margin: 8px 0; border: 1px solid var(--onyx); border-radius: 8px; background: var(--white); overflow: hidden; }
-    .pb i { display: block; height: 100%; width: 0; background: var(--sprout); transition: width .3s; }
+    .pb { height: 8px; margin: 8px 0; border-radius: 8px; background: var(--s-lowest); overflow: hidden; }
+    .pb i { display: block; height: 100%; width: 0; background: var(--primary); transition: width .3s; }
     .pb.ind i { width: 40%; transition: none; animation: ind 1.4s ease-in-out infinite; }
     .task.ok .pb, .task.error .pb, .task.stopped .pb { display: none; }
     @keyframes spin { to { transform: rotate(360deg); } } @keyframes ind { from { margin-left: -40%; } to { margin-left: 100%; } }
 
-    /* En-tête sombre */
-    .hero { position: relative; overflow: hidden; background: var(--forest); color: var(--white); padding: calc(120px + var(--act, 0px)) 16px 48px; }
-    .hero .in { position: relative; max-width: 1200px; margin: 0 auto; }
-    .orb { position: absolute; right: -160px; top: -160px; width: 480px; height: 480px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, var(--moss), #000); opacity: .4; } /* ponytail: sans grain, ajouter un filtre bruit SVG si le rendu paraît trop lisse */
-    .eyebrow { color: var(--fern); font-size: 14px; margin-bottom: 8px; }
-    .hero h1 { font-size: 40px; line-height: 1.1; letter-spacing: -.02em; max-width: 720px; }
-    .hero h1:focus { outline: none; }
-    .acc { color: var(--sprout); }
-    .lede { color: var(--fern); font-size: 18px; margin-top: 16px; max-width: 720px; }
-
-    /* Zone de travail claire */
-    main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 80px; }
-    main > section > * + * { margin-top: 24px; }
-    .card { background: var(--bone); border: 1px solid var(--mist); border-radius: 24px; padding: 24px; }
-    .card > * + * { margin-top: 16px; }
-    .card.empty { text-align: center; padding: 40px 24px; }
+    /* Contenu */
+    main { padding: 16px 16px 32px; max-width: 1360px; margin: 0 auto; }
+    main > section > * + * { margin-top: 16px; }
+    .phead { margin-bottom: 16px; }
+    .eyebrow { color: var(--outline); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }
+    h1:focus, main:focus { outline: none; }
+    .acc { color: var(--primary); }
+    .lede { color: var(--on-var); margin-top: 8px; max-width: 720px; }
+    .card { background: var(--s); border: 1px solid var(--s-high); border-radius: 12px; padding: 16px; }
+    .card > * + * { margin-top: 12px; }
+    .card.empty { text-align: center; padding: 32px 16px; }
     .card.empty .actions { justify-content: center; }
     .card.empty > * { margin-left: auto; margin-right: auto; max-width: 560px; }
-    .note { border: 1px solid var(--onyx); border-radius: 16px; padding: 16px; font-size: 14px; }
+    .note { border: 1px solid var(--primary); border-radius: 12px; padding: 12px 16px; font-size: 14px; background: rgba(255, 189, 73, .08); }
     .note > * + * { margin-top: 8px; }
     .note b::before { content: "! "; }
-    .errbox { border-width: 2px; padding: 15px; background: var(--white); }
-    .errbox h3 { font-size: 16px; }
+    .errbox { border-color: var(--err); background: rgba(147, 0, 10, .25); }
     .errbox h3::before { content: "✕ "; }
-    .errbox ul { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; border: 1px solid var(--mist); border-radius: 8px; }
-    .errbox li { padding: 8px 16px; border-bottom: 1px solid var(--mist); overflow-wrap: anywhere; }
+    .errbox ul { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; border: 1px solid var(--outline-var); border-radius: 8px; }
+    .errbox li { padding: 8px 16px; border-bottom: 1px solid var(--outline-var); overflow-wrap: anywhere; }
     .errbox li:last-child { border-bottom: 0; }
-    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 16px; }
-    .stat { display: block; min-height: 40px; padding: 16px; border: 1px solid var(--mist); border-radius: 16px; background: var(--white); color: var(--onyx); font-size: 14px; }
-    .stat b { display: block; font-size: 32px; line-height: 1.1; font-weight: 700; }
-    .stat small { display: block; color: var(--moss); font-size: 12px; }
-    a.stat { text-decoration: underline; }
-    a.stat:hover { background: var(--bone); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    .stat { display: block; padding: 12px 16px; border: 1px solid var(--s-high); border-radius: 12px; background: var(--s); color: var(--on-var); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; text-decoration: none; border-bottom: 3px solid var(--s-highest); }
+    .stat b { display: block; color: var(--on); font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: 0; }
+    .stat small { display: block; color: var(--on-var); font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+    a.stat:hover { background: var(--s-high); }
     a.stat::after { content: " →"; }
-    .tbl { background: var(--white); border: 1px solid var(--mist); border-radius: 16px; overflow: auto; }
+    .stat.hot { border-bottom-color: var(--primary); } .stat.hot b { color: var(--primary); }
+    .tbl { background: var(--s); border: 1px solid var(--s-high); border-radius: 12px; overflow: auto; }
     table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 0 16px; border-bottom: 1px solid var(--mist); font-size: 14px; }
-    th { position: sticky; top: 0; z-index: 1; background: var(--white); font-weight: 600; height: 40px; white-space: nowrap; box-shadow: 0 1px 0 var(--mist); }
-    tbody tr:hover { background: var(--bone); }
+    th, td { text-align: left; padding: 0 16px; border-bottom: 1px solid var(--s-high); font-size: 14px; }
+    th { position: sticky; top: 0; z-index: 1; background: var(--s-low); color: var(--on-var); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; height: 40px; white-space: nowrap; }
+    tbody tr:hover { background: var(--s-high); }
     td.num { text-align: right; white-space: nowrap; }
     td.pad0, th.pad0 { padding: 0 0 0 8px; width: 56px; }
     td.st { white-space: normal; }
-    #planTbl, #cleanTbl { min-width: 640px; }
     #planTbl td { padding-top: 4px; padding-bottom: 4px; }
     #planTbl td.mono { overflow-wrap: anywhere; word-break: normal; }
-    /* Deux fichiers pour la même destination : bordure épaisse et mot explicite, jamais la couleur seule. */
-    #planTbl tr.dup td { border-top: 2px solid var(--onyx); border-bottom: 2px solid var(--onyx); background: var(--white); }
-    #planTbl tr.dup td:first-child { box-shadow: inset 6px 0 0 var(--onyx); }
+    /* Deux fichiers pour la même destination : bordure rouge et mot explicite, jamais la couleur seule. */
+    #planTbl tr.dup td { border-top: 2px solid var(--err); border-bottom: 2px solid var(--err); background: rgba(147, 0, 10, .2); }
+    #planTbl tr.dup td:first-child { box-shadow: inset 6px 0 0 var(--err); }
     #planTbl .clash { font-weight: 600; margin-top: 4px; }
     /* Arbre façon Finder : lignes de dossier repliables, fichiers indentés ; toute la ligne est cliquable. */
     #planTbl tbody tr { cursor: pointer; }
     #planTbl tr.dup { cursor: default; }
-    #planTbl tr.fold td { background: var(--bone); font-weight: 600; }
+    #planTbl tr.fold td { background: var(--s-low); font-weight: 600; }
     #planTbl tr.fold .chev { display: inline-block; width: 18px; transition: transform .1s; }
     #planTbl tr.fold.open .chev { transform: rotate(90deg); }
     #planTbl tr.fold .cnt { font-weight: 400; margin-left: 8px; }
     #planTbl tr[hidden] { display: none; }
-    #planTbl tr.fold .poster { float: right; margin-left: 12px; }
-    /* Fenêtre d'association : cartes façon affiche (Plex / Seerr) */
-    #matchDlg { max-width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+    #planTbl tr.fold .assoc { float: right; margin-left: 12px; }
+    #planTbl .to { color: var(--secondary); }
+    #cleanTbl td.mono { min-width: 220px; }
+
+    /* Grille d'affiches (accueil et fenêtre d'association) */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+    .pc { position: relative; display: block; color: var(--on); text-decoration: none; background: var(--s-low); border: 1px solid var(--s-high); border-radius: 8px; overflow: hidden; }
+    .pc:hover { border-color: var(--primary); }
+    .poster, .noimg { aspect-ratio: 2 / 3; width: 100%; background: var(--s-high); display: grid; place-items: center; color: var(--outline); }
+    .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .poster .i { width: 40px; height: 40px; }
+    .tags { position: absolute; left: 8px; top: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
+    .tags .badge { background: rgba(17, 19, 23, .9); }
+    .tags .badge.bad { background: var(--err-c); }
+    .pc .info { padding: 8px 12px 12px; }
+    .pc .info b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pc .info span { display: block; font-size: 13px; color: var(--on-var); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+    .filters select { display: none; }
+    #homeStats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .bar { position: sticky; bottom: calc(var(--tabs) + env(safe-area-inset-bottom, 0px) + 8px); z-index: 30; margin-top: 16px; padding: 8px 12px; background: rgba(30, 32, 36, .96); backdrop-filter: blur(8px); border: 1px solid var(--outline-var); border-radius: 12px; }
+    .bar .btn { padding: 8px 14px; font-size: 14px; }
+    #libBar { position: static; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: transparent; border: 0; padding: 0; }
+
+    /* Fenêtre d'association */
+    #matchDlg { max-width: min(920px, calc(100vw - 16px)); }
     #matchDlg .srch { display: flex; gap: 8px; }
-    #matchDlg .srch input { flex: 1; min-height: 40px; padding: 0 12px; font: inherit; border: 1px solid var(--onyx); border-radius: 8px; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; }
-    .mcard { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--onyx); border-radius: 12px; background: var(--white); font-size: 14px; }
-    .mcard.cur { box-shadow: 0 0 0 3px var(--onyx); }
-    .mcard img, .mcard .noimg { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; background: var(--bone); display: flex; align-items: center; justify-content: center; font-size: 32px; }
+    #matchDlg .srch input { flex: 1; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+    .mcard { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--outline-var); border-radius: 8px; background: var(--s-low); font-size: 14px; }
+    .mcard.cur { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+    .mcard img, .mcard .noimg { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; }
     .mcard b { overflow-wrap: anywhere; }
     .mcard .ov { max-height: 4.5em; overflow: hidden; }
-    .list { background: var(--white); border: 1px solid var(--mist); border-radius: 16px; max-height: 360px; overflow: auto; }
-    .list .row { display: flex; gap: 8px; align-items: center; min-height: 40px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--mist); font-size: 14px; }
+    .list { background: var(--s-low); border: 1px solid var(--s-high); border-radius: 12px; max-height: 360px; overflow: auto; }
+    .list .row { display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--s-high); font-size: 14px; }
     .list .row:last-child { border-bottom: 0; }
-    .list .row:hover { background: var(--bone); }
+    .list .row:hover { background: var(--s-high); }
     .list .row.sel { padding-left: 0; }
     .list .row .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-    .list .row .size { color: var(--moss); white-space: nowrap; }
-    .list .dir { flex: 1; text-align: left; background: none; border: 0; font: inherit; min-height: 40px; cursor: pointer; padding: 0; color: var(--carbon); }
-    .list .dir::before { content: "▸ "; }
+    .list .row .size { color: var(--on-var); white-space: nowrap; }
+    .list .dir { flex: 1; text-align: left; background: none; border: 0; font: inherit; min-height: 44px; cursor: pointer; padding: 0; color: var(--on); }
+    .list .dir::before { content: "▸ "; color: var(--primary); }
     .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; font-size: 14px; }
-    .crumbs .btn { padding: 0 8px; min-height: 40px; }
-    .crumbs span { color: var(--moss); }
-    .drop { border: 1px dashed var(--onyx); border-radius: 24px; padding: 24px; text-align: center; background: var(--white); }
-    .drop.over { background: var(--wash); border-style: solid; }
+    .crumbs .btn { padding: 0 8px; min-height: 44px; }
+    .crumbs span { color: var(--outline); }
+    .drop { border: 1px dashed var(--outline); border-radius: 12px; padding: 24px 16px; text-align: center; background: var(--s-low); }
+    .drop.over { background: var(--s-high); border-style: solid; border-color: var(--primary); }
     #dropRes { list-style: none; margin: 16px 0 0; padding: 0; text-align: left; }
-    #dropRes li { padding: 8px 0; border-top: 1px solid var(--mist); font-size: 14px; overflow-wrap: anywhere; }
-    #batchList, #trkPlan ul { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; border: 1px solid var(--mist); border-radius: 16px; background: var(--white); }
-    #batchList li, #trkPlan li { padding: 8px 16px; border-bottom: 1px solid var(--mist); font-size: 14px; overflow-wrap: anywhere; }
+    #dropRes li { padding: 8px 0; border-top: 1px solid var(--s-high); font-size: 14px; overflow-wrap: anywhere; }
+    #batchList, #trkPlan ul { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; border: 1px solid var(--s-high); border-radius: 12px; background: var(--s-low); }
+    #batchList li, #trkPlan li { padding: 8px 16px; border-bottom: 1px solid var(--s-high); font-size: 14px; overflow-wrap: anywhere; }
     #batchList li:last-child, #trkPlan li:last-child { border-bottom: 0; }
     #trkPlan h3 { font-size: 14px; font-weight: 600; margin: 16px 0 8px; }
     #trkDlg table { margin-top: 8px; }
     #trkDlg td { height: 40px; } #trkDlg td .badge { margin-left: 8px; }
-    #trkDlg tr.q td { font-weight: 600; background: var(--bone); }
+    #trkDlg tr.q td { background: rgba(147, 0, 10, .25); }
 
-    /* Options avancées */
-    #adv { margin-top: 48px; border: 1px solid var(--mist); border-radius: 24px; background: var(--bone); }
-    #adv > summary { min-height: 56px; display: flex; align-items: center; padding: 8px 24px; cursor: pointer; font-weight: 700; font-size: 18px; }
-    #adv .inner { padding: 8px 24px 24px; display: grid; gap: 24px; }
-    #adv .inner > div > * + * { margin-top: 8px; }
-    #provList { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-    #provList li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; border-top: 1px solid var(--mist); padding-top: 8px; }
+    /* Page d'un titre */
+    .back { margin-left: -12px; }
+    .thero { position: relative; overflow: hidden; border-radius: 12px; background: var(--s-low); border: 1px solid var(--s-high); }
+    .thero .bg { position: absolute; inset: -24px; background-size: cover; background-position: center; filter: blur(28px) saturate(1.3); opacity: .35; }
+    .thero .in { position: relative; display: grid; grid-template-columns: 112px 1fr; gap: 16px; align-items: end; padding: 16px; }
+    .thero .poster { border-radius: 8px; overflow: hidden; border: 1px solid var(--outline-var); }
+    .thero h1 { font-size: 24px; }
+    .thero h1 small { font-size: .7em; font-weight: 400; color: var(--on-var); }
+    .thero .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+    .thero .actions { grid-column: 1 / -1; margin-top: 0; }
+    .tbody { display: grid; gap: 16px; margin-top: 16px; }
+    .eps { display: grid; gap: 8px; margin-top: 12px; }
+    .ep { display: grid; gap: 8px; padding: 12px; background: var(--s); border: 1px solid var(--s-high); border-left: 3px solid var(--s-highest); border-radius: 8px; }
+    .ep.warn { border-left-color: var(--primary); }
+    .ep.sel { background: var(--s-high); }
+    .ep .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
+    .ep .dest { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
+    .ep .dest s { color: var(--outline); } .ep .dest .to { color: var(--secondary); }
+    .trk { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding: 8px 12px; border-radius: 8px; background: var(--s-low); font-size: 14px; }
+    .trk.q { background: rgba(147, 0, 10, .3); }
+    .trk small { grid-column: 1 / -1; color: var(--on-var); font-size: 12px; overflow-wrap: anywhere; }
+    #insp h3 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--on-var); margin-top: 16px; }
+    #insp .trks { display: grid; gap: 8px; margin-top: 8px; }
+    .prov { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 12px; background: var(--s-low); border-radius: 8px; }
+    .prov .tile { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--s-high); color: var(--primary); font-weight: 700; }
+    .prov .txt { flex: 1 1 200px; min-width: 0; }
+    #provList { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+    .two { display: grid; gap: 16px; }
 
     /* Boîtes de dialogue */
-    dialog { border: 1px solid var(--onyx); border-radius: 24px; padding: 32px; max-width: min(640px, calc(100vw - 32px)); width: 100%; background: var(--white); color: var(--onyx); }
-    dialog::backdrop { background: rgba(18, 35, 20, .72); }
+    dialog { border: 1px solid var(--outline-var); border-radius: 16px; padding: 24px 16px; max-width: min(640px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; width: 100%; background: var(--s); color: var(--on); }
+    dialog::backdrop { background: rgba(0, 0, 0, .72); }
     dialog > * + *, dialog form > * + * { margin-top: 16px; }
     dialog .actions { justify-content: flex-end; }
     #dlgB > * + * { margin-top: 8px; }
 
-    .short { display: none; }
-    @media (max-width: 719px) {
-      #top { top: 16px; }
-      #top nav { padding: 8px 8px 8px 16px; }
-      #top nav ul { order: 3; flex: 1 1 100%; margin: 0; }
-      #top nav li { flex: 1; }
-      #top nav ul .step { flex: 1; justify-content: center; padding: 8px 4px; gap: 4px; font-size: 14px; }
-      .long { display: none; } .short { display: inline; }
-      .hero { padding: calc(152px + var(--act, 0px)) 16px 32px; }
-      .hero h1 { font-size: 32px; } .lede { font-size: 16px; }
-      .card { padding: 16px; } dialog { padding: 24px 16px; }
-      th, td { padding: 0 8px; }
+    /* Tableaux en cartes empilées sur mobile */
+    @media (max-width: 767px) {
+      .rt { min-width: 0 !important; }
+      .rt, .rt tbody { display: block; }
+      .rt thead { display: none; }
+      .rt tr { display: grid; grid-template-columns: 44px 1fr; gap: 2px 8px; padding: 8px; border-bottom: 1px solid var(--s-high); }
+      .rt.nocb tr { grid-template-columns: 1fr; padding: 8px 12px; }
+      .rt td { display: block; border: 0; padding: 0 !important; height: auto !important; text-align: left; grid-column: 2; overflow-wrap: anywhere; }
+      .rt.nocb td { grid-column: 1; }
+      .rt td.pad0 { grid-column: 1; grid-row: 1 / span 6; width: auto; }
+      .rt td[data-l]::before { content: attr(data-l) " : "; color: var(--outline); font-size: 12px; }
+      .rt tr.fold td.pad0 { grid-row: 1; }
+      .rt tr.fold td[colspan] { grid-column: 2; }
+      .rt td.num { text-align: left; }
+      .stat { padding: 8px 12px; font-size: 11px; } .stat b { font-size: 24px; }
+      .filters { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+      .filters .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+      .filters .chip { flex: none; }
+      .bar { gap: 8px; }
+      .bar .grow { flex: 1 1 100%; font-size: 13px; line-height: 1.3; }
+      .bar .primary, .bar .danger { flex: 1 1 auto; }
+      .btn.mini { min-height: 44px; }
     }
+    @media (min-width: 768px) {
+      h1 { font-size: 36px; }
+      .brand span { display: inline; }
+      #pills { display: flex; }
+      main { padding: 24px 24px 48px; } #activity { padding: 0 24px; }
+      .grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
+      .card { padding: 24px; } dialog { padding: 24px; }
+      .thero .in { grid-template-columns: 200px 1fr; gap: 24px; padding: 32px; }
+      .thero h1 { font-size: 36px; }
+      .thero .actions { grid-column: 2; }
+      .ep { grid-template-columns: 1fr auto; align-items: center; }
+    }
+    @media (min-width: 1024px) {
+      :root { --tabs: 0px; }
+      body { padding-bottom: 0; }
+      #tabs { display: none; }
+      #side { display: flex; flex-direction: column; position: fixed; z-index: 40; top: var(--nav-h); bottom: 0; left: 0; width: 280px; padding: 16px 12px; background: var(--s-low); border-right: 1px solid var(--s-high); overflow-y: auto; }
+      #side ul { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 4px; }
+      #side .sec { padding: 0 12px; margin: 8px 0; color: var(--outline); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+      .side-i { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--on); font: inherit; text-align: left; cursor: pointer; }
+      .side-i span.t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .side-i:hover { background: var(--s-high); }
+      .side-i[aria-current=page] { background: var(--primary); color: var(--on-primary); font-weight: 700; }
+      .side-i[aria-current=page] .n { background: var(--on-primary); color: var(--primary); }
+      #side .foot { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--s-high); }
+      #side .foot ul { margin-bottom: 8px; }
+      #ver { padding: 0 12px; }
+      .shell { padding-left: 280px; }
+      main { padding: 32px 32px 48px; } #activity { padding: 0 32px; margin-left: 280px; } /* à droite de la barre latérale fixe */
+      .tbody { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+      #insp { position: sticky; top: calc(var(--nav-h) + 16px); }
+      .two { grid-template-columns: 1fr 1fr; align-items: start; }
+    }
+    @media (max-width: 1023px) { .filters select { display: block; } }
+    @media (pointer: coarse) { .btn.mini { min-height: 44px; } }
     @media (prefers-reduced-motion: reduce) {
-      .task .ico { animation: none !important; border-top-color: var(--mist); }
+      .task .ico { animation: none !important; border-top-color: var(--s-highest); }
       .pb.ind i { animation: none; width: 100%; opacity: .35; } .pb i { transition: none; }
     }
   </style>
 </head>
 <body>
-<a class="skip" href="#main">Aller au contenu</a>
-<div id="top"><div class="in">
-  <nav aria-label="Sections">
-    <span class="brand">Media<b>Forge</b></span>
-    <ul>
-      <li><button class="step" data-go="scan">Scanner</button></li>
-      <li><button class="step" data-go="clean">Nettoyer <span class="n" id="navClean" hidden></span></button></li>
-      <li><button class="step" data-go="rename"><span class="long">Renommer / Déplacer</span><span class="short">Renommer</span> <span class="n" id="navRename" hidden></span></button></li>
-    </ul>
-  </nav>
-  <div id="activity" role="group" aria-label="Tâches en cours"></div>
-</div></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#ffbd49" stroke="none"/><path d="M9.5 7v10l8-5z" fill="#281900" stroke="none"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></symbol>
+  <symbol id="i-clean" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+</svg>
+<a class="skip" id="skip" href="#main">Aller au contenu</a>
+<header id="top">
+  <a class="brand" href="#home" aria-label="MediaForge, accueil"><svg class="i" aria-hidden="true"><use href="#i-logo"/></svg><span>Media<b>Forge</b></span></a>
+  <form id="searchForm" role="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="libQ" type="search" placeholder="Rechercher un titre ou un dossier" aria-label="Rechercher dans la bibliothèque"></form>
+  <div id="pills" aria-hidden="true"></div>
+</header>
+<div id="activity" role="group" aria-label="Tâches en cours"></div>
 <div id="actLive" class="sr" role="status" aria-live="polite"></div>
 
-<header class="hero">
-  <div class="orb" aria-hidden="true"></div>
-  <div class="in">
-    <p class="eyebrow" id="eyebrow"></p>
-    <h1 id="h1" tabindex="-1"></h1>
-    <p class="lede" id="lede"></p>
-  </div>
-</header>
+<div class="shell">
+<aside id="side">
+  <nav aria-label="Sections">
+    <p class="sec">Bibliothèques</p>
+    <ul id="libNav"></ul>
+    <p class="sec">Outils</p>
+    <ul>
+      <li><button class="side-i" data-go="scan"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg><span class="t">Scanner</span></button></li>
+      <li><button class="side-i" data-go="clean"><svg class="i" aria-hidden="true"><use href="#i-clean"/></svg><span class="t">Nettoyer</span><span class="n nClean" role="img" hidden></span></button></li>
+      <li><button class="side-i" data-go="rename"><svg class="i" aria-hidden="true"><use href="#i-edit"/></svg><span class="t">Renommer / Déplacer</span><span class="n nRename" role="img" hidden></span></button></li>
+    </ul>
+    <div class="foot">
+      <ul><li><button class="side-i" data-go="settings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span class="t">Réglages</span></button></li></ul>
+    </div>
+  </nav>
+</aside>
 
-<main id="main">
+<div class="col">
+<main id="main" tabindex="-1">
   <div id="fatal" class="note" role="alert" hidden></div>
   <div id="noIdx" class="note" role="alert" hidden><b>Index de la bibliothèque indisponible.</b> Aucune base de données n'est configurée sur le serveur : le scan, le nettoyage et le renommage depuis l'index ne fonctionnent pas.</div>
 
+  <header class="phead" id="pageHead">
+    <p class="eyebrow" id="eyebrow"></p>
+    <h1 id="h1" tabindex="-1"></h1>
+    <p class="lede" id="lede"></p>
+  </header>
+
+  <!-- 0. Bibliothèque : une affiche par association -->
+  <section data-view="home">
+    <div class="stats" id="homeStats"></div>
+    <div class="filters">
+      <div class="chips" id="libChips" role="group" aria-label="Filtrer la bibliothèque"></div>
+      <label class="sr" for="libDir">Dossier</label><select id="libDir"></select>
+    </div>
+    <div class="grid" id="libGrid"></div>
+    <div class="card empty" id="libEmpty" hidden>
+      <h2>Aucun titre pour l'instant</h2>
+      <p>La bibliothèque se remplit avec le scan : il reconnaît chaque dossier et récupère son affiche.</p>
+      <div class="actions"><button class="btn primary" data-go="scan">Aller au scanner</button></div>
+    </div>
+    <div id="libBar">
+      <button class="btn" id="libMore" hidden>Afficher plus</button>
+      <p class="muted" id="libMsg" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
   <!-- 1. Scanner -->
-  <section data-view="scan">
+  <section data-view="scan" hidden>
     <div class="card">
       <h2>Scan de la bibliothèque</h2>
       <p>Le scan parcourt ton dossier de médias, vérifie les titres auprès des services de recherche, puis lit les pistes audio et sous-titres de chaque fichier. Rien n'est modifié.</p>
@@ -260,7 +392,7 @@
     <div class="card">
       <h2>Dossiers à scanner</h2>
       <p class="muted">Coche les dossiers de ta bibliothèque que le scan doit parcourir. Si rien n'est coché, tout est scanné. Un dossier illisible est ignoré sans bloquer les autres.</p>
-      <div id="folderList" class="actions" style="flex-wrap:wrap"></div>
+      <div id="folderList" class="actions"></div>
       <div class="actions"><button class="btn" id="foldersSave">Enregistrer le choix</button></div>
       <p id="foldersLine" role="status" aria-live="polite"></p>
     </div>
@@ -268,14 +400,6 @@
       <h2>Ce que contient ta bibliothèque</h2>
       <div class="stats" id="stats"></div>
       <p class="muted" id="statsNote"></p>
-    </div>
-    <div class="card" id="libCard" hidden>
-      <h2>Ma bibliothèque en images</h2>
-      <p class="muted">Un titre par carte, les associations les moins sûres en premier. Vérifie d'un coup d'œil que l'affiche correspond au dossier ; si ce n'est pas la bonne, clique pour la changer, même sur des fichiers déjà bien nommés.</p>
-      <div style="display:flex;gap:8px;margin-bottom:12px"><input id="libQ" type="search" placeholder="Filtrer par titre ou dossier" aria-label="Filtrer la bibliothèque" style="flex:1;min-height:40px;padding:0 12px;font:inherit;border:1px solid var(--onyx);border-radius:8px"></div>
-      <div class="cards" id="libGrid"></div>
-      <div class="actions"><button class="btn" id="libMore" hidden>Afficher plus</button></div>
-      <p class="muted" id="libMsg" role="status" aria-live="polite"></p>
     </div>
     <div class="card">
       <h3>Parcourir un dossier</h3>
@@ -309,7 +433,7 @@
       </div>
     </div>
     <div class="card">
-      <p>Le nettoyage retire l'audio VFQ, les sous-titres VFQ, les pistes d'audiodescription (quelle que soit leur langue) et les pistes audio ou sous-titres dans une autre langue que la version originale et le français. Il garde le reste : VFF, version originale, image. Si la version originale est inconnue, les autres langues ne sont pas touchées. <b>Le fichier d'origine est remplacé, sans sauvegarde.</b></p>
+      <p>Le nettoyage retire l'audio VFQ, les sous-titres VFQ, les pistes d'audiodescription (quelle que soit leur langue) et les pistes audio ou sous-titres dans une autre langue que la version originale et le français. Il garde le reste : VFF, version originale, image. <b>Le fichier d'origine est remplacé, sans sauvegarde.</b></p>
       <p class="muted">Aucun scan n'est nécessaire avant de nettoyer : la liste vient du dernier scan. Un fichier qui pose problème est signalé, et le nettoyage continue avec les suivants. Limite connue : dans un fichier mp4, la VFQ n'est repérée que si le titre de la piste le dit clairement ; le format mkv est recommandé.</p>
       <p class="muted" id="cleanUnprobed" hidden></p>
     </div>
@@ -321,20 +445,21 @@
     <div id="cleanMain" hidden>
       <p id="cleanSum"></p>
       <div class="tbl" style="margin-top:16px" tabindex="0" role="region" aria-label="Fichiers à nettoyer (zone défilante)">
-        <table id="cleanTbl" aria-label="Fichiers à nettoyer">
+        <table id="cleanTbl" class="rt" aria-label="Fichiers à nettoyer">
           <thead><tr><th class="pad0"><span class="sr">Cocher</span></th><th>Fichier</th><th class="num">Pistes à retirer</th><th class="num">Taille</th><th><span class="sr">Détail</span></th></tr></thead>
           <tbody id="cleanBody"></tbody>
         </table>
       </div>
+      <p class="muted" id="stripMsg" role="status" aria-live="polite" style="margin-top:8px"></p>
       <div class="actions">
-        <span id="selInfoC" class="muted"></span>
         <button class="btn" data-act="all">Tout cocher</button>
         <button class="btn" data-act="none">Tout décocher</button>
         <button class="btn" id="cleanMore" hidden>Charger la suite</button>
-        <span class="grow"></span>
+      </div>
+      <div class="actions bar">
+        <span id="selInfoC" class="muted grow"></span>
         <button class="btn danger" id="stripBtn" disabled>Nettoyer</button>
       </div>
-      <p class="muted" id="stripMsg" role="status" aria-live="polite"></p>
     </div>
   </section>
 
@@ -355,41 +480,86 @@
       <h2 id="planTitle">Aperçu du renommage</h2>
       <p class="muted" style="margin-top:8px">Rien n'est modifié tant que tu n'as pas confirmé. Rien n'est coché au départ : coche toi-même les lignes à renommer.</p>
       <p class="note" id="dupHelp" style="margin-top:8px" hidden><b>Deux fichiers pour le même nouveau nom.</b> Ces lignes ne peuvent pas être cochées : aucun des deux ne sera renommé tant que tu n'en as pas supprimé ou ignoré un (« Ne plus proposer ce fichier »).</p>
-      <div class="tbl" style="margin-top:16px"><table id="planTbl" aria-label="Aperçu du renommage"><thead><tr><th class="pad0"><span class="sr">Cocher</span></th><th>Nom actuel</th><th>Nouveau nom</th><th>État</th></tr></thead><tbody id="planBody"></tbody></table></div>
+      <div class="tbl" style="margin-top:16px"><table id="planTbl" class="rt" aria-label="Aperçu du renommage"><thead><tr><th class="pad0"><span class="sr">Cocher</span></th><th>Source actuelle</th><th>Nouveau nom</th><th>État</th></tr></thead><tbody id="planBody"></tbody></table></div>
+      <p class="muted" id="renameStatus" role="status" aria-live="polite" style="margin-top:8px"></p>
       <div class="actions">
-        <span id="selInfoA" class="muted"></span>
         <button class="btn" data-act="all">Tout cocher</button>
         <button class="btn" data-act="none">Tout décocher</button>
         <button class="btn" id="moreBtn" hidden>Charger la suite</button>
         <button class="btn" id="ignoreBtn" hidden>Ne plus proposer la sélection</button>
         <button class="btn" id="unignoreBtn" hidden>Proposer à nouveau la sélection</button>
-        <span class="grow"></span>
+      </div>
+      <div class="actions bar">
+        <span id="selInfoA" class="muted grow"></span>
         <button class="btn" id="undoBtn" hidden>Annuler le dernier renommage</button>
         <button class="btn primary" id="applyBtn" disabled>Renommer</button>
       </div>
-      <p class="muted" id="renameStatus" role="status" aria-live="polite" style="margin-top:8px"></p>
     </div>
   </section>
 
-  <details id="adv">
-    <summary>Options avancées</summary>
-    <div class="inner">
-      <div>
-        <h3>Où chercher les titres</h3>
+  <!-- 4. Réglages -->
+  <section data-view="settings" hidden>
+    <div class="stats" id="provStats"></div>
+    <div class="two">
+      <div class="card">
+        <h2>Où chercher les titres</h2>
         <p class="muted">« Automatique » convient presque toujours : MediaForge choisit tout seul le meilleur service (films, séries, animes). Ce choix sert au scan et à l'aperçu d'un renommage.</p>
         <label class="sr" for="provider">Service de recherche</label>
         <select id="provider"><option value="auto">Automatique</option></select>
         <ul id="provList" aria-label="État des services de recherche"></ul>
       </div>
-      <div>
-        <h3>Mémoire des recherches</h3>
+      <div class="card">
+        <h2>Mémoire des recherches</h2>
         <p class="muted">MediaForge garde en mémoire les réponses déjà obtenues pour aller plus vite. Si un titre a été mal reconnu, vide cette mémoire puis relance le scan : les recherches seront refaites. Aucun de tes fichiers n'est touché.</p>
-        <div class="actions"><button class="btn" id="clearCache">Vider la mémoire des recherches</button><span class="muted" id="cacheMsg" role="status" aria-live="polite"></span></div>
+        <div class="actions"><button class="btn danger" id="clearCache">Vider la mémoire des recherches</button></div>
+        <p class="muted" id="cacheMsg" role="status" aria-live="polite"></p>
+        <p class="muted" id="ver"></p>
       </div>
-      <p class="muted" id="ver"></p>
     </div>
-  </details>
+  </section>
+
+  <!-- 5. Un titre : saisons, épisodes, pistes -->
+  <section data-view="title" hidden>
+    <button class="btn ghost back" data-go="home"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>Bibliothèque</button>
+    <div class="thero">
+      <div class="bg" id="tBg" aria-hidden="true"></div>
+      <div class="in">
+        <div class="poster" id="tPoster"><svg class="i" aria-hidden="true"><use href="#i-film"/></svg></div>
+        <div>
+          <p class="eyebrow" id="tKind"></p>
+          <h1 id="tH1" tabindex="-1"></h1>
+          <div class="meta" id="tMeta"></div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="tChange">Changer l'association</button>
+          <button class="btn" id="tRename">Renommer tous les fichiers</button>
+          <button class="btn danger" id="tClean" hidden></button>
+        </div>
+      </div>
+    </div>
+    <p class="muted" id="tMsg" role="status" aria-live="polite"></p>
+    <div class="tbody" id="tBody">
+      <div>
+        <div class="chips" id="tSeasons" role="group" aria-label="Saisons"></div>
+        <div class="eps" id="tEps"></div>
+      </div>
+      <aside class="card" id="insp" aria-label="Inspecteur de pistes">
+        <h2>Inspecteur de pistes</h2>
+        <div id="inspBody"><p class="muted">Choisis « Pistes » sur un fichier pour lire ses pistes audio et sous-titres.</p></div>
+      </aside>
+    </div>
+  </section>
 </main>
+</div>
+</div>
+
+<nav id="tabs" aria-label="Navigation principale">
+  <button class="tab" data-go="home"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg>Bibliothèque</button>
+  <button class="tab" data-go="scan"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg>Scanner</button>
+  <button class="tab" data-go="clean"><svg class="i" aria-hidden="true"><use href="#i-clean"/></svg>Nettoyer<span class="n nClean" role="img" hidden></span></button>
+  <button class="tab" data-go="rename"><svg class="i" aria-hidden="true"><use href="#i-edit"/></svg>Renommer<span class="n nRename" role="img" hidden></span></button>
+  <button class="tab" data-go="settings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg>Réglages</button>
+</nav>
 
 <dialog id="dlg" aria-labelledby="dlgT">
   <form method="dialog">
@@ -402,7 +572,7 @@
 <dialog id="trkDlg" aria-labelledby="trkT">
   <h2 id="trkT">Pistes du fichier</h2>
   <p class="mono" id="trkPath"></p>
-  <div class="tbl"><table aria-label="Pistes du fichier"><thead><tr><th>N°</th><th>Type</th><th>Langue</th><th>Titre</th><th>Format</th></tr></thead><tbody id="trkBody"></tbody></table></div>
+  <div class="tbl"><table class="rt nocb" aria-label="Pistes du fichier"><thead><tr><th>N°</th><th>Type</th><th>Langue</th><th>Titre</th><th>Format</th></tr></thead><tbody id="trkBody"></tbody></table></div>
   <p id="trkOrig" class="muted"></p>
   <p id="trkMsg" role="status" aria-live="polite" class="muted"></p>
   <div id="trkPlan"></div>
@@ -452,31 +622,51 @@
 
   // ---- Onglets : indépendants, utilisables dans n'importe quel ordre ; l'onglet actif vit dans le hash de l'URL ----
   const TABS = {
+    home: ['Bibliothèque', 'Ta bibliothèque ', 'en images', "Un titre par affiche, les associations les moins sûres en premier. Ouvre un titre pour vérifier ses fichiers ou changer son association."],
     scan: ['Scanner', 'Garde ta bibliothèque ', 'à jour', "Un scan relit ton dossier de médias, vérifie les titres et repère les pistes à retirer. Ensuite, nettoyer et renommer se font sans rescanner."],
     clean: ['Nettoyer', 'Nettoie les ', 'langues', "Retire l'audio et les sous-titres VFQ, l'audiodescription et les autres langues (hors version originale et français) de plusieurs fichiers d'un coup."],
     rename: ['Renommer / Déplacer', 'Renomme en toute ', 'sécurité', "Tu vois l'aperçu de chaque nouveau nom. Rien ne change tant que tu n'as pas confirmé."],
+    settings: ['Réglages', 'Options avancées et ', 'fournisseurs', "Choisis où chercher les titres, vérifie l'état des services et vide la mémoire des recherches."],
   };
   let view = null, renameInit = false;
 
-  function go(v, focus = true) {
-    if (!TABS[v]) v = 'scan';
+  // `h` : « home », « scan »… ou « title/<fournisseur>/<id> » (page d'un titre).
+  const dec = s => { try { return decodeURIComponent(s); } catch { return s; } }; // un hash tapé à la main peut être mal encodé
+  // Remplace le contenu d'un groupe de boutons en gardant le focus clavier sur le même rang.
+  function swapKids(box, kids) {
+    const i = [...box.children].findIndex(c => c.contains(document.activeElement));
+    box.replaceChildren(...kids);
+    const k = box.children[i];
+    if (i >= 0) (k.matches('button') ? k : k.querySelector('button'))?.focus();
+  }
+  $('skip').onclick = e => { e.preventDefault(); $('main').focus(); }; // « #main » serait lu comme un onglet inconnu
+
+  function go(h, focus = true) {
+    const [v0, prov, tid] = h.split('/');
+    const v = v0 === 'title' && prov && tid ? 'title' : TABS[v0] ? v0 : 'home';
     view = v;
     for (const s of document.querySelectorAll('[data-view]')) s.hidden = s.dataset.view !== v;
     for (const b of document.querySelectorAll('nav [data-go]')) { if (b.dataset.go === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
-    const [eye, a, b, c] = TABS[v];
-    say($('eyebrow'), eye);
-    $('h1').replaceChildren(a, el('span', { className: 'acc', textContent: b }));
-    say($('lede'), c);
-    history.replaceState(null, '', '#' + v);
-    drawTitle();
-    if (v === 'scan') { refreshStatus(); loadLibrary(); }
+    $('pageHead').hidden = v === 'title';
+    if (v !== 'title') {
+      const [eye, a, b, c] = TABS[v];
+      say($('eyebrow'), eye);
+      $('h1').replaceChildren(a, el('span', { className: 'acc', textContent: b }));
+      say($('lede'), c);
+    }
+    history.replaceState(null, '', '#' + (v === 'title' ? h : v));
+    drawTitle(); drawLibNav();
+    if (v === 'home') { refreshStatus(); loadLibrary(); }
+    else if (v === 'scan') refreshStatus();
+    else if (v === 'title') showTitle(dec(prov), dec(tid));
+    else if (v === 'settings') { loadProviders(); refreshStatus(); }
     else if (v === 'clean') { if (!cleanLoaded) loadClean(true); loadErrors('strip'); batchPoll(); refreshStatus(); }
     else { if (!renameInit) { renameInit = true; loadIndex('to_rename'); } loadErrors('rename'); refreshStatus(); }
     syncLib(); syncClean(); syncPlan();
-    if (focus) { scrollTo(0, 0); $('h1').focus({ preventScroll: true }); }
+    if (focus) { scrollTo(0, 0); (v === 'title' ? $('tH1') : $('h1')).focus({ preventScroll: true }); }
   }
-  document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
-  addEventListener('hashchange', () => go(location.hash.slice(1), false));
+  document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { if (b.dataset.go === 'home') libFolder = ''; go(b.dataset.go); } });
+  addEventListener('hashchange', () => go(location.hash.slice(1)));
   // Un compteur du Scanner ouvre directement la liste correspondante.
   document.addEventListener('click', e => {
     const a = e.target.closest('a[data-state]');
@@ -496,8 +686,12 @@
         d.dumpPresent === false ? 'liste de titres pas encore téléchargée' : '',
         d.blockedUntil ? `téléchargement suspendu jusqu'à ${when(d.blockedUntil)} (protection anti-bannissement)` : '',
         d.lastDownloadError ? `dernier échec de téléchargement : ${d.lastDownloadError}` : ''].filter(Boolean).join(' · ');
-    return el('li', {}, el('b', { textContent: p.label }), el('span', { className: 'badge ' + cls, textContent: state }), el('span', { className: 'muted', textContent: info }));
+    const kinds = [...new Set((p.kinds ?? []).map(k => KIND_FR[k]).filter(Boolean))].join(', ');
+    return el('li', { className: 'prov' }, el('span', { className: 'tile', ariaHidden: 'true', textContent: p.label.slice(0, 2).toUpperCase() }),
+      el('div', { className: 'txt' }, el('b', { textContent: p.label }), el('div', { className: 'muted', textContent: [kinds, info].filter(Boolean).join(' · ') })),
+      el('span', { className: 'badge ' + (cls === 'warn' && !p.configured ? 'bad' : cls), textContent: state }));
   }
+  const KIND_FR = { movie: 'Films', episode: 'Séries', anime: 'Animes' };
   async function loadProviders() {
     const r = await api('/api/providers');
     if (!r.ok) { $('fatal').hidden = false; say($('fatal'), r.status === 0 ? r.error : `Impossible de lire l'état des services de recherche : ${r.error}`); return; }
@@ -520,6 +714,8 @@
       });
     }
     $('provList').replaceChildren(...r.data.map(provRow));
+    const on = r.data.filter(p => p.configured).length;
+    $('provStats').replaceChildren(el('div', { className: 'stat' + (on ? '' : ' hot') }, el('b', { textContent: `${on} / ${r.data.length}` }), 'Services actifs'));
   }
   $('clearCache').onclick = async () => {
     const r = await api('/api/cache', 'DELETE');
@@ -541,11 +737,12 @@
   }
   // s = {name, kind: run|ok|stopped|error|lost, label, done, total (0 = inconnu), current, elapsed (ms), t0, extra, sig (change = progression), seenAt, act}
   const tasks = { idx: mkTask(), strip: mkTask() };
-  for (const [id, t] of Object.entries(tasks)) t.el.querySelector('.x').onclick = () => setTask(id, null);
+  for (const [id, t] of Object.entries(tasks)) t.el.querySelector('.x').onclick = () => { t.gone = t.s?.sig; setTask(id, null); };
   const FINAL = ['ok', 'stopped', 'error'];
 
   function setTask(id, next) {
     const t = tasks[id];
+    if (next && next.kind !== 'run' && next.sig === t.gone) next = null; // fermé par l'utilisateur : ne revient pas à la navigation suivante
     if (next) next.seenAt = t.s && t.s.sig === next.sig && t.s.kind === next.kind ? t.s.seenAt : Date.now();
     t.s = next;
     drawTask(id);
@@ -580,7 +777,6 @@
     const act = e.querySelector('.act');
     act.hidden = !s.act || fin; if (s.act) { act.textContent = s.act.label; act.disabled = !!s.act.disabled; act.onclick = s.act.fn; }
     e.querySelector('.x').hidden = !fin;
-    document.documentElement.style.setProperty('--act', (activity.offsetHeight ? activity.offsetHeight + 8 : 0) + 'px'); // l'en-tête laisse la place aux tâches affichées
     if (t.kind !== kind) { t.kind = kind; actLive.textContent = `${s.name} : ${kind === 'lost' ? 'connexion perdue' : kind === 'stale' ? 'plus lent que d\'habitude' : s.label}`; }
   }
 
@@ -588,11 +784,20 @@
     const i = tasks.idx.s, b = tasks.strip.s, running = x => x && x.kind === 'run';
     const prefix = running(b) ? `(${b.done}/${b.total}) ` : running(i) ? (i.total ? `(${i.done}/${i.total}) ` : '(scan…) ') : '';
     document.title = prefix + 'MediaForge';
+    drawPills();
+  }
+  // Pastilles de la barre du haut : tâches en cours et fichiers à nettoyer (données réelles uniquement).
+  function drawPills() {
+    const i = tasks.idx.s, b = tasks.strip.s, bits = [];
+    if (i && i.kind === 'run') bits.push(i.total ? `Scan ${Math.round(i.done / i.total * 100)} %` : 'Scan…');
+    if (b && b.kind === 'run') bits.push(`Nettoyage ${b.done}/${b.total}`);
+    if (cleanCounts.files) bits.push(`À nettoyer : ${plural(cleanCounts.files, 'fichier', 'fichiers')}`);
+    $('pills').replaceChildren(...bits.map(t => el('span', { className: 'badge warn', textContent: t })));
   }
   setInterval(() => { for (const id in tasks) drawTask(id); }, 1000);
 
   // ---- Scanner : lance le scan, suit ses trois phases, résume l'index ----
-  let idxTimer = 0, idxSeen = false, wasRunning = false, idxOn = true, counts = {}, cleanCounts = { files: 0, tracks: 0, bytes: 0, unprobed: 0 };
+  let idxTimer = 0, idxSeen = false, wasRunning = false, counts = {}, cleanCounts = { files: 0, tracks: 0, bytes: 0, unprobed: 0 };
 
   // Libellé et avancement de la phase en cours (scanning : total inconnu).
   function phaseInfo(s) {
@@ -623,13 +828,16 @@
       ['Doublons', c.duplicate ?? 0, ['rename', 'duplicate']],
       ['Ignorés', c.ignored ?? 0, ['rename', 'ignored']],
     ];
-    $('stats').replaceChildren(...cards.map(([label, n, link, sub]) => {
+    const card = ([label, n, link, sub]) => {
       const inner = [el('b', { textContent: n }), label, ...(sub ? [el('small', { textContent: sub })] : [])];
+      const hot = n > 0 && link ? ' hot' : '';
       if (!link) return el('div', { className: 'stat' }, ...inner);
-      const a = el('a', { className: 'stat', href: '#' + link[0] }, ...inner);
+      const a = el('a', { className: 'stat' + hot, href: '#' + link[0] }, ...inner);
       if (link[1]) a.dataset.state = link[1];
       return a;
-    }));
+    };
+    $('stats').replaceChildren(...cards.map(card));
+    $('homeStats').replaceChildren(...[['Fichiers connus', Object.values(c).reduce((t, n) => t + n, 0) - (c.ignored ?? 0), null], cards[1], cards[2]].map(card));
     say($('statsNote'), [`En attente de vérification : ${c.pending ?? 0}`, s.tooRecent ? `trop récents (téléchargement en cours ?) : ${s.tooRecent}` : '', cl.unprobed ? `${plural(cl.unprobed, 'fichier pas encore analysé', 'fichiers pas encore analysés')} pour le nettoyage` : ''].filter(Boolean).join(' · ') + '.');
   }
 
@@ -641,7 +849,7 @@
       if (tasks.idx.s) { setTask('idx', { ...tasks.idx.s, kind: 'lost' }); idxTimer = setTimeout(refreshStatus, 3000); }
       return;
     }
-    idxOn = r.status !== 503;
+    const idxOn = r.status !== 503;
     $('noIdx').hidden = idxOn;
     $('scanBtn').disabled = !idxOn;
     if (!idxOn || !r.ok) { if (idxOn) say($('scanLine'), r.error); return; }
@@ -660,10 +868,8 @@
     say($('scanLine'), s.running ? ph.label : s.lastError ? `Le dernier scan a signalé un problème : ${s.lastError}` : s.lastRunAt ? '✓ Scan terminé.' : "Aucun scan pour l'instant : lance-en un pour remplir la bibliothèque.");
     say($('scanLast'), `Dernier scan : ${s.lastRunAt ? when(s.lastRunAt) : 'jamais'}.`);
     drawStats(s);
-    $('navClean').hidden = !cleanCounts.files; say($('navClean'), cleanCounts.files);
-    $('navClean').setAttribute('aria-label', plural(cleanCounts.files, 'fichier à nettoyer', 'fichiers à nettoyer'));
-    $('navRename').hidden = !counts.to_rename; say($('navRename'), counts.to_rename ?? 0);
-    $('navRename').setAttribute('aria-label', plural(counts.to_rename ?? 0, 'fichier à renommer', 'fichiers à renommer'));
+    for (const n of document.querySelectorAll('.nClean')) { n.hidden = !cleanCounts.files; say(n, cleanCounts.files); n.setAttribute('aria-label', plural(cleanCounts.files, 'fichier à nettoyer', 'fichiers à nettoyer')); }
+    for (const n of document.querySelectorAll('.nRename')) { n.hidden = !counts.to_rename; say(n, counts.to_rename ?? 0); n.setAttribute('aria-label', plural(counts.to_rename ?? 0, 'fichier à renommer', 'fichiers à renommer')); }
     syncClean();
     if (s.running) idxTimer = setTimeout(refreshStatus, 1500); // réarmé seulement pendant un scan
     else if (wasRunning) { cleanLoaded = false; if (view === 'clean') loadClean(true); if (view === 'rename' && indexState) loadIndex(indexState); loadErrors('strip'); loadErrors('rename'); }
@@ -683,6 +889,7 @@
   async function loadFolders() {
     const r = await api('/api/index/folders');
     if (!r.ok) return;
+    libFolders = r.data.available; drawLibNav();
     const sel = new Set(r.data.selected);
     $('folderList').replaceChildren(...r.data.available.map(name => {
       const cb = el('input', { type: 'checkbox', value: name, checked: sel.has(name) });
@@ -790,8 +997,8 @@
     const cb = el('input', { type: 'checkbox', checked: cleanSel.has(it.path) }); cb.dataset.p = it.path; cb.setAttribute('aria-label', 'Cocher ' + it.path);
     td(tr, 'pad0', el('label', { className: 'cb' }, cb));
     td(tr, 'mono', it.path);
-    td(tr, 'num', String(it.tracks));
-    td(tr, 'num', fmtBytes(it.size));
+    td(tr, 'num', String(it.tracks)).dataset.l = 'Pistes à retirer';
+    td(tr, 'num', fmtBytes(it.size)).dataset.l = 'Taille';
     const b = el('button', { className: 'btn ghost mini', textContent: 'Pistes' }); b.dataset.trk = it.path; b.setAttribute('aria-label', 'Voir les pistes de ' + it.path);
     td(tr, '', b);
     return tr;
@@ -824,17 +1031,18 @@
 
   // Confirmation en clair puis lancement du lot ; `body` = { paths } ou { fromIndex: true }.
   async function startStrip(body, n, tracks) {
+    const msg = $(view === 'title' ? 'tMsg' : 'stripMsg'); // la page d'un titre n'affiche pas stripMsg
     const ok = await ask({
       title: `Nettoyer ${n} ?`,
       body: [`${tracks ? `${plural(tracks, 'piste sera retirée', 'pistes seront retirées')} de ${n}` : `Des pistes seront retirées de ${n}`} : l'audio VFQ, les sous-titres VFQ, les pistes d'audiodescription (quelle que soit leur langue) et les pistes audio ou sous-titres dans une autre langue que la version originale et le français. Tout le reste est conservé : VFF, version originale, image.`, "Le fichier d'origine est remplacé, sans sauvegarde : il sera impossible de revenir en arrière.", "Les fichiers sont traités un par un. Si l'un d'eux échoue, il est signalé et les suivants sont quand même traités. Tu peux arrêter à tout moment : le fichier en cours est terminé, les suivants ne sont pas touchés."],
       ok: `Oui, nettoyer ${n}`, danger: true,
     });
     if (!ok) return;
-    say($('stripMsg'), '');
+    say(msg, '');
     const r = await api('/api/media/strip-quebec/batch', 'POST', body);
-    if (r.ok && r.data.started === false) { say($('stripMsg'), 'Rien à nettoyer.'); return; }
-    if (!r.ok && r.status !== 409) { say($('stripMsg'), r.error); return; }
-    if (r.status === 409) say($('stripMsg'), 'Un nettoyage est déjà en cours : voici son avancement.');
+    if (r.ok && r.data.started === false) { say(msg, 'Rien à nettoyer.'); return; }
+    if (!r.ok && r.status !== 409) { say(msg, r.error); return; }
+    if (r.status === 409) say(msg, 'Un nettoyage est déjà en cours : voici son avancement.');
     batchSeen = false; batchClosed = false; batchSig = '';
     batchPoll();
   }
@@ -869,7 +1077,7 @@
     setTask('strip', batchTask(s));
     syncClean();
     if (running) batchTimer = setTimeout(batchPoll, 1000);
-    else if (finished) { loadClean(true); loadErrors('strip'); refreshStatus(); } // les fichiers nettoyés quittent la liste, les échecs apparaissent
+    else if (finished) { loadClean(true); loadErrors('strip'); refreshStatus(); if (view === 'title' && tG) showTitle(tG.provider, tG.id); } // les fichiers nettoyés quittent la liste, les échecs apparaissent
   }
 
   function batchTask(s) {
@@ -921,9 +1129,9 @@
     if (!r.ok) { say($('trkMsg'), r.status === 404 ? 'Fichier introuvable.' : r.error); return; }
     trkBody.replaceChildren(...r.data.tracks.filter(t => t.type !== 'video').map(t => { // une piste vidéo n'a pas de langue à vérifier
       const tr = el('tr'); tr.className = t.remove ? 'q' : '';
-      td(tr, '', t.index); td(tr, '', TYPES[t.type] ?? t.type);
-      td(tr, '', t.language || '?', t.remove ? el('span', { className: 'badge warn', title: REASONS[t.remove], textContent: SHORT[t.remove][0] }) : '');
-      td(tr, '', t.title ?? ''); td(tr, '', t.codec);
+      td(tr, '', t.index).dataset.l = 'N°'; td(tr, '', TYPES[t.type] ?? t.type).dataset.l = 'Type';
+      td(tr, '', t.language || '?', t.remove ? el('span', { className: 'badge bad', title: REASONS[t.remove], textContent: SHORT[t.remove][0] }) : '').dataset.l = 'Langue';
+      td(tr, '', t.title ?? '').dataset.l = 'Titre'; td(tr, '', t.codec).dataset.l = 'Format';
       return tr;
     }));
     say($('trkMsg'), `${plural(trkBody.children.length, 'piste audio ou sous-titres', 'pistes audio et sous-titres')}, fichier de ${fmtBytes(r.data.sizeBytes)}.`);
@@ -967,6 +1175,7 @@
     const run = await api('/api/media/strip-quebec', 'POST', { path });
     if (run.error) { if (tok === trkTok) { trkStrip.disabled = false; say($('trkMsg'), run.error); } return; }
     cleanLoaded = false; if (view === 'clean') loadClean(true); refreshStatus(); // le fichier a changé même si la fenêtre a été fermée entre-temps
+    if (view === 'title' && tG) showTitle(tG.provider, tG.id); // les pistes à retirer de la page du titre ne sont plus à jour
     if (tok !== trkTok) return;
     drawPlan(run.data);
     trkPlanned = false; trkStrip.textContent = STRIP_LABEL;
@@ -1062,10 +1271,12 @@
     const name = td(tr, 'mono', it.source.slice(slash + 1));
     name.title = it.source;
     name.style.paddingLeft = (16 + 22 * (dir ? dir.split('/').length : 0)) + 'px';
-    td(tr, 'mono', it.destination && it.destination.slice(0, Math.max(it.destination.lastIndexOf('/'), 0)) === dir ? it.destination.slice(slash + 1) : it.destination ?? '');
+    td(tr, 'mono to', it.destination && it.destination.slice(0, Math.max(it.destination.lastIndexOf('/'), 0)) === dir ? it.destination.slice(slash + 1) : it.destination ?? '').dataset.l = 'Nouveau nom';
     const [icon, word] = dup ? STATUS.duplicate : STATUS[it.status] ?? ['', it.status];
     const conf = it.match ? ` · ${it.match.title}${it.match.year ? ` (${it.match.year})` : ''} ${Math.round(it.match.score * 100)} %` : '';
-    const st = td(tr, 'st', el('span', { className: 'badge' + (!dup && (it.status === 'ready' || it.status === 'unchanged') ? '' : ' warn'), textContent: `${icon} ${word}` }), conf);
+    const tone = dup || it.status === 'conflict' || it.status === 'error' ? ' bad' : it.status === 'ready' || it.status === 'unchanged' ? '' : ' warn';
+    const st = td(tr, 'st', el('span', { className: 'badge' + tone, textContent: `${icon} ${word}` }), conf);
+    st.dataset.l = 'État';
     if (it.message && !it.duplicateOf?.length) st.append(el('div', { textContent: it.message })); // refus du serveur (épisode relié à un film, gabarit invalide…) lisibles en entier
     if (dup) {
       const twins = it.duplicateOf?.length ? it.duplicateOf : others;
@@ -1089,7 +1300,7 @@
     td(tr, 'pad0').append(el('label', { className: 'cb' }, cb));
     const c = td(tr, 'mono', el('span', { className: 'chev', textContent: '▸' }), path.slice(path.lastIndexOf('/') + 1) + '/', el('span', { className: 'cnt muted' }));
     c.colSpan = 3; c.style.paddingLeft = (16 + 22 * depth) + 'px';
-    const pb = el('button', { className: 'btn mini poster', textContent: "🖼 Voir l'association", hidden: true, onclick: () => openMatch(path) });
+    const pb = el('button', { className: 'btn mini assoc', textContent: "Voir l'association", hidden: true, onclick: () => openMatch(path) });
     pb.setAttribute('aria-label', "Voir et changer l'association du dossier " + path);
     c.append(pb); foldRows.set(path, pb);
     tr.setAttribute('role', 'row'); tr.setAttribute('aria-expanded', 'true');
@@ -1117,7 +1328,7 @@
     const cur = mCur && mCur.provider === m.provider && mCur.id === m.id;
     const card = el('div', { className: 'mcard' + (cur ? ' cur' : '') });
     card.append(
-      m.posterUrl ? el('img', { src: m.posterUrl, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }) : el('div', { className: 'noimg', textContent: '🎞' }),
+      m.posterUrl ? el('img', { src: m.posterUrl, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }) : el('div', { className: 'noimg' }, svgIcon('film')),
       el('b', { textContent: m.title + (m.year ? ` (${m.year})` : '') }),
       el('span', { className: 'muted', textContent: `${m.type === 'movie' ? 'Film' : 'Série'} · ${m.provider}${m.score !== undefined ? ' · ' + Math.round(m.score * 100) + ' %' : ''}` }),
     );
@@ -1165,9 +1376,10 @@
       if (it) tr.replaceWith(planRow(it, new Map()));
     }
     mDlg.close(); syncPlan();
-    renameInit = false; loadLibrary(); // la liste Renommer et la grille de l'accueil relisent l'index
-    say($('libMsg'), `Association changée : ${m.title}. Les fichiers sont à renommer dans l'onglet Renommer.`);
+    renameInit = false; // la liste Renommer relit l'index
     say($('renameStatus'),`Association changée : ${m.title}${m.year ? ` (${m.year})` : ''}. Vérifie les nouveaux noms avant de renommer.`);
+    await loadLibrary(); // la grille relit l'index
+    if (view === 'title') { tNote = `Association changée : ${m.title}. Les fichiers sont à renommer dans l'onglet Renommer.`; location.hash = titleHash(m); } // les fichiers appartiennent maintenant à un autre titre
   }
 
   // ---- Accueil : la bibliothèque entière, une carte par association ----
@@ -1178,41 +1390,83 @@
     for (const e of entries) {
       if (!e.isIntersecting) continue;
       posterObs.unobserve(e.target);
-      const g = e.target._g, q = new URLSearchParams({ provider: g.provider, id: g.id, title: g.title, ...(g.year ? { year: g.year } : {}), ...(g.type ? { type: g.type } : {}) });
-      api('/api/poster?' + q).then(r => { if (r.ok && r.data.url) e.target.replaceChildren(el('img', { src: r.data.url, alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer' })); });
+      fetchPoster(e.target, e.target._g);
     }
   }, { rootMargin: '200px' });
-
-  function libCard(g) {
-    const ph = el('div', { className: 'noimg', textContent: '🎞' });
-    ph._g = g; posterObs.observe(ph);
-    const sure = g.lowest >= 0.6;
-    const card = el('div', { className: 'mcard' }, ph,
-      el('b', { textContent: g.title + (g.year ? ` (${g.year})` : '') }),
-      el('span', { className: 'muted mono', textContent: g.folder || '(racine)' }),
-      el('span', { className: 'muted', textContent: `${plural(g.files, 'fichier', 'fichiers')} · ${g.provider}${g.type ? ' · ' + (g.type === 'movie' ? 'Film' : 'Série') : ''}` }),
-      el('span', { className: 'badge' + (sure ? '' : ' warn'), textContent: sure ? `${Math.round(g.lowest * 100)} %` : `⚠ À vérifier · ${Math.round(g.lowest * 100)} %` }),
-      el('button', { className: 'btn mini', textContent: "Changer l'association", onclick: () => openGroup(g) }));
-    return card;
+  // Met l'affiche dans `node` ; renvoie son URL (ou null) pour que la page d'un titre en fasse aussi un fond.
+  const posterUrls = new Map(); // « fournisseur:id » -> promesse d'URL ; évite de redemander toutes les affiches à chaque frappe dans la recherche
+  async function fetchPoster(node, g) {
+    const key = `${g.provider}:${g.id}`;
+    if (!posterUrls.has(key)) {
+      const q = new URLSearchParams({ provider: g.provider, id: g.id, title: g.title, ...(g.year ? { year: g.year } : {}), ...(g.type ? { type: g.type } : {}) });
+      posterUrls.set(key, api('/api/poster?' + q).then(r => { const u = r.ok ? r.data.url : null; if (!u) posterUrls.delete(key); return u; })); // un échec n'est pas retenu
+    }
+    const url = await posterUrls.get(key);
+    if (url) node.replaceChildren(el('img', { src: url, alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer' }));
+    return url;
   }
+
+  const titleHash = g => `#title/${encodeURIComponent(g.provider)}/${encodeURIComponent(g.id)}`;
+  const kindFr = g => (g.type === 'movie' ? 'Film' : g.type === 'series' ? 'Série' : '');
+  const pct = s => Math.round(s * 100) + ' %';
+
+  // Affiche d'un titre : une carte-lien vers sa page ; badges = confiance de l'association et fichiers à renommer.
+  function libCard(g) {
+    const ph = el('div', { className: 'poster' }, svgIcon('film'));
+    ph._g = g; posterObs.observe(ph);
+    const sure = g.lowest >= 0.6, ren = g.states?.to_rename ?? 0;
+    return el('a', { className: 'pc', href: titleHash(g), ariaLabel: `${g.title}${g.year ? ' (' + g.year + ')' : ''}, ${plural(g.files, 'fichier', 'fichiers')}${sure ? '' : ', association à vérifier'}` }, ph,
+      el('div', { className: 'tags' }, el('span', { className: 'badge' + (sure ? '' : ' warn'), textContent: sure ? pct(g.lowest) : `! À vérifier · ${pct(g.lowest)}` }), ...(ren ? [el('span', { className: 'badge warn', textContent: `${ren} à renommer` })] : [])),
+      el('div', { className: 'info' }, el('b', { textContent: g.title }), el('span', { textContent: [g.year, kindFr(g), plural(g.files, 'fichier', 'fichiers')].filter(Boolean).join(' · ') })));
+  }
+  const svgIcon = name => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = `<use href="#i-${name}"/>`; return s; };
+
+  // Filtres en pastilles : tous les calculs viennent de l'index (confiance, fichiers à renommer, type).
+  const LIB_FILTERS = { all: ['Tous', () => true], check: ['À vérifier', g => g.lowest < 0.6], rename: ['À renommer', g => (g.states?.to_rename ?? 0) > 0], movie: ['Films', g => g.type === 'movie'], series: ['Séries', g => g.type === 'series'] };
+  let libFilter = 'all', libFolder = '', libFolders = [];
+  const topDir = g => g.folder.split('/')[0];
 
   function drawLib(more = false) {
     const q = $('libQ').value.trim().toLowerCase();
-    const list = libGroups.filter(g => !q || `${g.title} ${g.folder}`.toLowerCase().includes(q));
+    swapKids($('libChips'), Object.entries(LIB_FILTERS).map(([k, [label, fn]]) => {
+      const n = libGroups.filter(fn).length;
+      return el('button', { className: 'chip', textContent: `${label} (${n})`, hidden: k !== 'all' && !n && k !== libFilter, ariaPressed: String(k === libFilter), onclick: () => { libFilter = k; drawLib(); } });
+    }));
+    const list = libGroups.filter(g => LIB_FILTERS[libFilter][1](g) && (!libFolder || topDir(g) === libFolder) && (!q || `${g.title} ${g.folder}`.toLowerCase().includes(q)));
     libShown = more ? libShown + LIB_PAGE : LIB_PAGE;
+    posterObs.disconnect(); // les cartes remplacées ci-dessous ne doivent pas rester observées (fuite à chaque frappe)
     $('libGrid').replaceChildren(...list.slice(0, libShown).map(libCard));
     $('libMore').hidden = list.length <= libShown;
-    say($('libMsg'), `${plural(list.length, 'titre', 'titres')} sur ${libGroups.length}.`);
+    $('libEmpty').hidden = libGroups.length > 0 || !libLoaded;
+    say($('libMsg'), libGroups.length ? `${plural(list.length, 'titre affiché', 'titres affichés')} sur ${libGroups.length}.` : '');
+    drawLibNav();
   }
 
+  // Bibliothèques réelles = dossiers de premier niveau du dossier de médias ; compteurs = titres reconnus dedans.
+  function drawLibNav() {
+    const items = [['', 'Toutes les bibliothèques', libGroups.length], ...libFolders.map(f => [f, f, libGroups.filter(g => topDir(g) === f).length])];
+    swapKids($('libNav'), items.map(([dir, label, n]) => {
+      const b = el('button', { className: 'side-i', onclick: () => { libFolder = dir; $('libDir').value = dir; if (view === 'home') drawLib(); else go('home'); } }, svgIcon(dir ? 'folder' : 'grid'), el('span', { className: 't', textContent: label }), el('span', { className: 'n', textContent: n }));
+      if (view === 'home' && libFolder === dir) b.setAttribute('aria-current', 'page');
+      return el('li', {}, b);
+    }));
+    const sel = $('libDir');
+    if (sel.options.length !== items.length) sel.replaceChildren(...items.map(([dir, label]) => el('option', { value: dir, textContent: label })));
+    sel.value = libFolder;
+  }
+  $('libDir').onchange = e => { libFolder = e.target.value; drawLib(); };
+
+  let libLoaded = false;
   async function loadLibrary() {
     const r = await api('/api/index/library');
-    if (!r.ok) { $('libCard').hidden = true; return; }
-    libGroups = r.data.groups;
-    $('libCard').hidden = !libGroups.length;
+    if (r.ok) libGroups = r.data.groups;
+    libLoaded = true;
     drawLib();
+    if (!r.ok && r.status !== 503) { $('libEmpty').hidden = true; say($('libMsg'), r.error); } // pas de « Aucun titre » sur une erreur ; 503 = déjà signalé par #noIdx
   }
-  $('libQ').oninput = () => drawLib();
+  // go('home', false) : ne pas voler le focus au champ pendant la frappe.
+  $('libQ').oninput = () => { if (view !== 'home') go('home', false); drawLib(); };
+  $('searchForm').onsubmit = e => { e.preventDefault(); if (view !== 'home') go('home', false); };
   $('libMore').onclick = () => drawLib(true);
 
   async function openGroup(g) {
@@ -1228,6 +1482,99 @@
 
   $('matchForm').onsubmit =e => { e.preventDefault(); const q = $('matchQ').value.trim(); if (q) searchCandidates(q); };
   $('matchClose').onclick = () => mDlg.close();
+
+  // ---- Page d'un titre : ses fichiers par saison (lus dans l'index) ; les pistes d'un fichier se lisent à la demande ----
+  let tG = null, tFiles = [], tSeason = null, tTok = 0, inspTok = 0, tNote = '';
+  const pad2 = n => String(n).padStart(2, '0');
+  const epLabel = f => (f.season == null ? '' : `S${pad2(f.season)}` + f.episodes.map((e, i) => (i ? '-E' : 'E') + pad2(e)).join(''));
+  const FSTATE = { ok: ['OK', ''], to_rename: ['À renommer', 'warn'], no_match: ['Sans correspondance', 'warn'], conflict: ['Conflit', 'bad'], duplicate: ['Doublon', 'bad'], pending: ['En attente', 'warn'] };
+  const langName = code => { try { return new Intl.DisplayNames(['fr'], { type: 'language' }).of(code); } catch { return code; } };
+
+  async function showTitle(provider, id) {
+    const tok = ++tTok, acts = $('tChange').parentElement;
+    say($('tMsg'), 'Chargement…'); $('tBody').hidden = true; acts.hidden = true;
+    say($('tH1'), ''); say($('tKind'), ''); $('tMeta').replaceChildren(); $('tBg').style.backgroundImage = ''; $('tPoster').replaceChildren(svgIcon('film')); // rien de l'ancien titre pendant le chargement ni en cas d'erreur
+    $('inspBody').replaceChildren(el('p', { className: 'muted', textContent: 'Choisis « Pistes » sur un fichier pour lire ses pistes audio et sous-titres.' }));
+    if (!libLoaded) await loadLibrary();
+    if (tok !== tTok) return;
+    const g = libGroups.find(x => x.provider === provider && x.id === id);
+    const r = g ? await api(`/api/index/library/episodes?provider=${encodeURIComponent(provider)}&id=${encodeURIComponent(id)}`) : null;
+    if (tok !== tTok) return;
+    if (!g || !r.ok) {
+      tG = null; say($('tH1'), 'Titre introuvable');
+      say($('tMsg'), g ? r.error : "Ce titre n'est plus dans la bibliothèque : son dossier a peut-être changé d'association. Retourne à la bibliothèque.");
+      return;
+    }
+    tG = g; tFiles = r.data.files;
+    const seasons = new Set(tFiles.filter(f => f.season != null).map(f => f.season)).size, toRename = tFiles.filter(f => f.state === 'to_rename').length;
+    $('tH1').replaceChildren(g.title, ...(g.year ? [el('small', { textContent: ` (${g.year})` })] : []));
+    say($('tKind'), [kindFr(g), g.provider].filter(Boolean).join(' · '));
+    $('tMeta').replaceChildren(
+      el('span', { className: 'mono' }, svgIcon('folder'), ' ' + (g.folder || '(racine)')),
+      el('span', { className: 'badge' + (g.lowest >= 0.6 ? '' : ' warn'), textContent: (g.lowest >= 0.6 ? 'Association ' : '! À vérifier · ') + pct(g.lowest) }),
+      ...(seasons ? [el('span', { className: 'muted', textContent: plural(seasons, 'saison', 'saisons') })] : []),
+      el('span', { className: 'muted', textContent: `${plural(tFiles.length, 'fichier', 'fichiers')} · ${fmtBytes(tFiles.reduce((t, f) => t + f.size, 0))}` }),
+      ...(toRename ? [el('span', { className: 'badge warn', textContent: `${toRename} à renommer` })] : []));
+    fetchPoster($('tPoster'), g).then(url => { if (tok === tTok) $('tBg').style.backgroundImage = url ? `url(${JSON.stringify(url)})` : ''; });
+    const dirty = tFiles.filter(f => f.tracks > 0);
+    $('tClean').hidden = !dirty.length; say($('tClean'), `Nettoyer les langues (${plural(dirty.length, 'fichier', 'fichiers')})`);
+    acts.hidden = false; $('tBody').hidden = false; say($('tMsg'), tNote); tNote = '';
+    drawSeasons(true);
+  }
+
+  function drawSeasons(reset = false) {
+    const keys = [...new Set(tFiles.map(f => f.season))];
+    if (reset || !keys.includes(tSeason)) tSeason = keys[0] ?? null;
+    $('tSeasons').hidden = keys.length < 2;
+    swapKids($('tSeasons'), keys.map(k => el('button', { className: 'chip', textContent: `${k == null ? 'Hors saison' : 'Saison ' + k} (${tFiles.filter(f => f.season === k).length})`, ariaPressed: String(k === tSeason), onclick: () => { tSeason = k; drawSeasons(); } })));
+    $('tEps').replaceChildren(...tFiles.filter(f => f.season === tSeason).map(epRow));
+  }
+
+  function epRow(f) {
+    const [word, cls] = FSTATE[f.state] ?? [f.state, 'warn'], base = f.path.slice(f.path.lastIndexOf('/') + 1), label = epLabel(f);
+    const b = el('button', { className: 'btn mini', textContent: 'Pistes', onclick: () => inspect(f) });
+    b.setAttribute('aria-label', 'Voir les pistes de ' + f.path);
+    const row = el('div', { className: 'ep' + (f.tracks > 0 || f.state === 'to_rename' ? ' warn' : '') },
+      el('div', {}, el('b', { textContent: label || base }), ...(label ? [' ', el('span', { className: 'mono muted', textContent: base })] : []),
+        el('div', { className: 'badges' }, el('span', { className: 'badge ' + cls, textContent: word }),
+          ...(f.tracks > 0 ? [el('span', { className: 'badge bad', textContent: plural(f.tracks, 'piste à retirer', 'pistes à retirer') })] : f.tracks === null ? [el('span', { className: 'badge warn', textContent: 'Pistes pas analysées' })] : []),
+          el('span', { className: 'muted', textContent: fmtBytes(f.size) })),
+        ...(f.destination ? [el('div', { className: 'dest' }, el('s', { textContent: f.path }), el('br'), el('span', { className: 'to', textContent: '→ ' + f.destination }))] : [])),
+      b);
+    row.dataset.p = f.path;
+    return row;
+  }
+
+  const trackRow = t => el('div', { className: 'trk' + (t.remove ? ' q' : '') },
+    el('span', {}, el('b', { textContent: t.type === 'video' ? 'Vidéo' : t.language ? langName(t.language) : 'Langue inconnue' }), t.title ? ` · ${t.title}` : ''),
+    el('span', { className: 'badge' + (t.remove ? ' bad' : ''), textContent: t.remove ? `Sera retiré · ${SHORT[t.remove][0]}` : 'Conservé' }),
+    el('small', { textContent: `${t.codec ?? '?'} · n° ${t.index}${t.default ? ' · par défaut' : ''}` }));
+
+  // Pistes d'un fichier dans l'inspecteur ; le retrait lui-même passe par la fenêtre de simulation existante.
+  async function inspect(f) {
+    const body = $('inspBody'), tok = ++inspTok;
+    for (const r of $('tEps').children) r.classList.toggle('sel', r.dataset.p === f.path);
+    body.replaceChildren(el('p', { className: 'muted', textContent: 'Lecture des pistes…' }));
+    if (matchMedia('(max-width: 1023px)').matches) $('insp').scrollIntoView({ block: 'start' }); // l'inspecteur est sous la liste sur petit écran
+    const r = await api('/api/media/tracks?path=' + encodeURIComponent(f.path));
+    if (tok !== inspTok) return;
+    if (!r.ok) { body.replaceChildren(el('p', { className: 'muted', textContent: r.status === 404 ? 'Fichier introuvable.' : r.error })); return; }
+    const group = (title, type) => { const ts = r.data.tracks.filter(t => t.type === type); return ts.length ? [el('h3', { textContent: `${title} (${ts.length})` }), el('div', { className: 'trks' }, ...ts.map(trackRow))] : []; };
+    const ol = r.data.originalLanguage;
+    body.replaceChildren(
+      el('p', { className: 'mono', textContent: f.path }),
+      ...group('Vidéo', 'video'), ...group('Audio', 'audio'), ...group('Sous-titres', 'subtitle'),
+      el('p', { className: 'muted', style: 'margin-top:16px', textContent: `Fichier de ${fmtBytes(r.data.sizeBytes)}. ` + (ol ? `Langue d'origine : ${langName(ol)}.` : "Langue d'origine inconnue : seules les pistes VFQ et audiodescription sont retirées.") }),
+      ...(r.data.tracks.some(t => t.remove) ? [el('div', { className: 'actions' }, el('button', { className: 'btn danger', textContent: 'Retirer les pistes marquées…', onclick: () => showTracks(f.path) }))] : []));
+  }
+
+  $('tChange').onclick = () => tG && openGroup(tG);
+  $('tRename').onclick = () => preparePlan(tFiles.map(f => f.path), $('tMsg'));
+  $('tClean').onclick = () => {
+    const dirty = tFiles.filter(f => f.tracks > 0);
+    if (dirty.length > MAX_BATCH) { say($('tMsg'), `${MAX_BATCH} fichiers au maximum par lot : nettoie le reste depuis l'onglet Nettoyer.`); return; }
+    startStrip({ paths: dirty.map(f => f.path) }, plural(dirty.length, 'fichier', 'fichiers'), dirty.reduce((t, f) => t + f.tracks, 0));
+  };
 
   // Une passe : compteurs et case (cochée / à moitié) de chaque dossier, dossiers vidés retirés, lignes repliées masquées.
   function syncTree() {
@@ -1334,11 +1681,7 @@
   // Choix de la liste à afficher : l'aperçu préparé (depuis le Scanner ou « Réessayer »), ou une liste de l'index.
   function drawSrc() {
     const items = [['', 'Mon aperçu', null], ...Object.entries(IDX_LABELS).map(([k, l]) => [k, l, counts[k] ?? 0])];
-    $('srcChips').replaceChildren(...items.map(([k, label, n]) => {
-      const b = el('button', { className: 'chip', textContent: n === null ? label : `${label} (${n})`, onclick: () => (k ? loadIndex(k) : renderPlan(lastPlan)) });
-      b.setAttribute('aria-pressed', (k || null) === indexState);
-      return b;
-    }));
+    swapKids($('srcChips'), items.map(([k, label, n]) => el('button', { className: 'chip', textContent: n === null ? label : `${label} (${n})`, ariaPressed: String((k || null) === indexState), onclick: () => (k ? loadIndex(k) : renderPlan(lastPlan)) })));
   }
 
   async function idxPage(state, cursor) {
@@ -1402,6 +1745,7 @@
 
   // ---- Démarrage ----
   loadProviders();
+  loadLibrary(); // les compteurs de la barre latérale viennent de la bibliothèque, quelle que soit la page
   refreshStatus();
   batchPoll(); // se resynchronise avec un lot déjà en cours
   openDir('');

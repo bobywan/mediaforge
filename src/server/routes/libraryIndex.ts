@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
+import { parseFilename } from '../../core/parser/parseFilename.js';
 import type { Indexer } from '../indexer.js';
 import type { ErrorKind, LibraryIndex } from '../libraryIndex.js';
 
@@ -80,13 +81,31 @@ export function registerLibraryIndexRoutes(app: FastifyInstance, index: LibraryI
     async (request) => index.list(request.query.state, request.query.cursor, request.query.limit),
   );
 
+  // Association (fournisseur, id) : non vide et bornée, comme tout ce qui vient de l'URL.
+  const groupQuery = { querystring: { type: 'object', required: ['provider', 'id'], properties: { provider: { type: 'string', minLength: 1, maxLength: 16 }, id: { type: 'string', minLength: 1, maxLength: 64 } } } };
+
   // Accueil : la bibliothèque par association (affiches côté client via /api/poster) ; les moins sûres d'abord.
   app.get('/api/index/library', async () => ({ groups: index.groups().sort((a, b) => a.lowest - b.lowest || a.title.localeCompare(b.title)) }));
 
   app.get<{ Querystring: { provider: string; id: string } }>(
     '/api/index/library/files',
-    { schema: { querystring: { type: 'object', required: ['provider', 'id'], properties: { provider: { type: 'string', maxLength: 16 }, id: { type: 'string', maxLength: 64 } } } } },
+    { schema: groupQuery },
     async (request) => ({ files: index.groupFiles(request.query.provider, request.query.id) }),
+  );
+
+  // Page détail d'un titre : ses fichiers avec saison et épisodes lus dans le nom ; les pistes d'un fichier se lisent à la demande (/api/media/tracks).
+  app.get<{ Querystring: { provider: string; id: string } }>(
+    '/api/index/library/episodes',
+    { schema: groupQuery },
+    async (request) => {
+      const files = index.groupDetails(request.query.provider, request.query.id).map(({ destination, ...f }) => {
+        const { season, episodes } = parseFilename(f.path);
+        return { ...f, season: season ?? null, episodes, ...(destination ? { destination } : {}) };
+      });
+      // Films et fichiers sans saison en dernier ; sinon saison puis premier épisode.
+      files.sort((a, b) => (a.season ?? 1e9) - (b.season ?? 1e9) || (a.episodes[0] ?? 0) - (b.episodes[0] ?? 0) || (a.path < b.path ? -1 : 1));
+      return { files };
+    },
   );
 
   // Section Nettoyer : lit l'index (rempli par le scan), jamais le disque.

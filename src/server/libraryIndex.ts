@@ -199,11 +199,20 @@ export class LibraryIndex {
 
   /** Chemins des fichiers (hors ignorés) associés à (fournisseur, id) : de quoi re-planifier tout le groupe. */
   groupFiles(provider: string, id: string): string[] {
-    const rows = this.db.prepare("SELECT path, match_json FROM files WHERE match_json IS NOT NULL AND state != 'ignored' ORDER BY path").all() as unknown as Pick<Row, 'path' | 'match_json'>[];
-    return rows.filter((r) => {
-      const m = JSON.parse(r.match_json!) as NonNullable<PlanItem['match']>;
-      return m.provider === provider && m.id === id;
-    }).map((r) => r.path);
+    return this.groupDetails(provider, id).map((f) => f.path);
+  }
+
+  /** Fichiers (hors ignorés) d'une association avec leur état : page détail du titre. `tracks` : pistes à retirer, null = pas encore sondé. */
+  groupDetails(provider: string, id: string): { path: string; size: number; state: IndexState; destination: string | null; tracks: number | null }[] {
+    const rows = this.db
+      .prepare("SELECT path, size, state, destination, tracks_to_remove AS tracks, match_json FROM files WHERE match_json IS NOT NULL AND state != 'ignored' ORDER BY path")
+      .all() as unknown as (Row & { tracks: number | null })[];
+    return rows
+      .filter((r) => {
+        const m = JSON.parse(r.match_json!) as NonNullable<PlanItem['match']>;
+        return m.provider === provider && m.id === id;
+      })
+      .map((r) => ({ path: r.path, size: r.size, state: r.state, destination: r.destination, tracks: r.tracks }));
   }
 
   /** Association choisie à la main : remplace le verdict des fichiers déjà indexés (hors ignorés), même s'ils ne sont plus `pending`. */
