@@ -17,7 +17,7 @@
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    html { scroll-padding-top: 160px; }
+    html { scroll-padding-top: calc(var(--nav-h) + var(--act-h, 0px) + 72px); } /* sous l'en-tête, la barre de lettres et les tâches de fond */
     body { margin: 0; font: 400 16px/1.5 var(--font); background: var(--bg); color: var(--on); padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; }
     h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
     h1 { font-size: clamp(26px, 2.2vw + 14px, 36px); overflow-wrap: anywhere; } h2 { font-size: 20px; } h3 { font-size: 16px; }
@@ -160,6 +160,15 @@
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(130px, 12vw, 190px), 1fr)); gap: clamp(12px, 1.2vw, 20px); }
     .pc { position: relative; display: block; color: var(--on); text-decoration: none; background: var(--s-low); border: 1px solid var(--s-high); border-radius: 8px; overflow: hidden; }
     .pc:hover { border-color: var(--primary); }
+    /* Toute la bibliothèque est dans le DOM : le navigateur ne dessine que les cartes proches de l'écran. */
+    .pc { content-visibility: auto; contain-intrinsic-size: auto 300px; scroll-margin-top: 8px; }
+    .ep { content-visibility: auto; contain-intrinsic-size: auto 110px; }
+    /* Saut par lettre : rangée collée sous l'en-tête, qui défile sur elle-même (jamais la page). */
+    #libAz { position: sticky; top: calc(var(--nav-h) + var(--act-h, 0px)); z-index: 40; display: flex; gap: 2px; padding: 4px 0; margin: 0 0 12px; overflow-x: auto; scrollbar-width: none; background: var(--bg); border-bottom: 1px solid var(--s-high); }
+    #libAz button { flex: 1 0 36px; min-height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--on); font: 600 14px/1 var(--font); cursor: pointer; }
+    #libAz button:hover:not(:disabled) { background: var(--s-high); color: var(--primary); }
+    #libAz button:focus-visible { outline-offset: -2px; }
+    #libAz button:disabled { color: var(--outline-var); cursor: default; }
     .poster, .noimg { aspect-ratio: 2 / 3; width: 100%; background: var(--s-high); display: grid; place-items: center; color: var(--outline); }
     .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .poster .i { width: 40px; height: 40px; }
@@ -402,6 +411,7 @@
       <label class="sr" for="libDir">Dossier</label><select id="libDir"></select>
     </div>
     <div class="actions" id="libScanBar" hidden><button class="btn" id="libScan"></button></div>
+    <div id="libAz" role="group" aria-label="Aller à une lettre"></div>
     <div class="grid" id="libGrid"></div>
     <div class="card empty" id="libEmpty" hidden>
       <h2>Aucun titre pour l'instant</h2>
@@ -409,7 +419,6 @@
       <div class="actions"><button class="btn primary" data-go="scan">Aller au scanner</button></div>
     </div>
     <div id="libBar">
-      <button class="btn" id="libMore" hidden>Afficher plus</button>
       <p class="muted" id="libMsg" role="status" aria-live="polite"></p>
     </div>
   </section>
@@ -503,7 +512,7 @@
       <div class="actions">
         <button class="btn" data-act="all">Tout cocher</button>
         <button class="btn" data-act="none">Tout décocher</button>
-        <button class="btn" id="cleanMore" hidden>Charger la suite</button>
+        <button class="btn" id="cleanMore" hidden>Réessayer le chargement</button>
       </div>
       <div class="actions bar">
         <span id="selInfoC" class="muted grow"></span>
@@ -528,7 +537,7 @@
       <div class="actions"><button class="btn" data-go="scan">Aller au scanner</button></div>
     </div>
     <div id="planBox">
-      <h2 id="planTitle">Aperçu du renommage</h2>
+      <h2 id="planTitle" tabindex="-1">Aperçu du renommage</h2>
       <p class="muted" style="margin-top:8px">Rien n'est modifié tant que tu n'as pas confirmé. Rien n'est coché au départ : coche toi-même les lignes à renommer.</p>
       <p class="note" id="dupHelp" style="margin-top:8px" hidden><b>Deux fichiers pour le même nouveau nom.</b> Ces lignes ne peuvent pas être cochées : aucun des deux ne sera renommé tant que tu n'en as pas supprimé ou ignoré un (« Ne plus proposer ce fichier »).</p>
       <div class="tbl" style="margin-top:16px"><table id="planTbl" class="rt" aria-label="Aperçu du renommage"><thead><tr><th class="pad0"><span class="sr">Cocher</span></th><th>Source actuelle</th><th>Nouveau nom</th><th>État</th></tr></thead><tbody id="planBody"></tbody></table></div>
@@ -536,7 +545,8 @@
       <div class="actions">
         <button class="btn" data-act="all">Tout cocher</button>
         <button class="btn" data-act="none">Tout décocher</button>
-        <button class="btn" id="moreBtn" hidden>Charger la suite</button>
+        <button class="btn" id="moreBtn" hidden>Réessayer le chargement</button>
+        <button class="btn" id="assocBtn" hidden>Associer la sélection…</button>
         <button class="btn" id="ignoreBtn" hidden>Ne plus proposer la sélection</button>
         <button class="btn" id="unignoreBtn" hidden>Proposer à nouveau la sélection</button>
       </div>
@@ -1188,21 +1198,27 @@
   // ---- Nettoyer ----
   const cleanBody = $('cleanBody'), cleanSel = new Set();
   let cleanLoaded = false, cleanNext = null, cleanTok = 0, cleanShown = 0, cleanScoped = null; // cleanScoped : compteurs du périmètre choisi (cleanCounts reste global, il nourrit les pastilles)
-  const CLEAN_PAGE = 200, MAX_BATCH = 1000;
+  const MAX_BATCH = 1000; // maximum de l'API par appel : le client enchaîne les pages jusqu'à tout avoir
 
+  // Charge toute la liste page par page (progression « n / total ») ; en cas d'échec, « Réessayer » reprend au curseur.
   async function loadClean(reset) {
     const tok = ++cleanTok;
     if (reset) { cleanSel.clear(); cleanBody.replaceChildren(); cleanNext = null; cleanShown = 0; }
-    const r = await api(`/api/index/clean?limit=${CLEAN_PAGE}${pfx()}` + (!reset && cleanNext ? '&cursor=' + encodeURIComponent(cleanNext) : ''));
-    if (tok !== cleanTok) return;
-    if (!r.ok) { if (r.status !== 503) say($('stripMsg'), r.error); return; }
-    cleanLoaded = true;
-    if (scope) cleanScoped = r.data.counts; else { cleanCounts = r.data.counts; cleanScoped = null; }
-    cleanNext = r.data.next;
-    for (const it of r.data.items) cleanBody.append(cleanRow(it));
-    cleanShown += r.data.items.length;
-    $('cleanMore').hidden = !cleanNext;
-    syncClean();
+    $('cleanMore').hidden = true;
+    do {
+      const r = await api(`/api/index/clean?limit=${MAX_BATCH}${pfx()}` + (cleanNext ? '&cursor=' + encodeURIComponent(cleanNext) : ''));
+      if (tok !== cleanTok) return;
+      if (!r.ok) { if (r.status !== 503) { say($('stripMsg'), r.error); $('cleanMore').hidden = false; } return; }
+      cleanLoaded = true;
+      if (scope) cleanScoped = r.data.counts; else { cleanCounts = r.data.counts; cleanScoped = null; }
+      cleanNext = r.data.next;
+      const rows = document.createDocumentFragment();
+      for (const it of r.data.items) rows.append(cleanRow(it));
+      cleanBody.append(rows);
+      cleanShown += r.data.items.length;
+      say($('stripMsg'), cleanNext ? `Chargement des fichiers (${cleanShown} / ${r.data.counts.files})…` : '');
+      syncClean();
+    } while (cleanNext);
   }
 
   function cleanRow(it) {
@@ -1218,7 +1234,7 @@
   }
 
   cleanBody.addEventListener('change', e => { const p = e.target.dataset.p; if (p === undefined) return; e.target.checked ? cleanSel.add(p) : cleanSel.delete(p); syncClean(); });
-  $('cleanMore').onclick = () => loadClean(false);
+  $('cleanMore').onclick = () => loadClean(false); // visible seulement après un échec de chargement
 
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
@@ -1236,7 +1252,7 @@
     say($('cleanEmptyP'), scope ? 'Aucun fichier à nettoyer dans ce périmètre.' : c.unprobed ? `Tous les fichiers déjà analysés sont propres. ${plural(c.unprobed, 'fichier reste', 'fichiers restent')} à analyser : lance un scan.` : 'Tous les fichiers analysés sont déjà propres.');
     $('cleanUnprobed').hidden = !c.unprobed;
     say($('cleanUnprobed'), `${plural(c.unprobed, 'fichier pas encore analysé', 'fichiers pas encore analysés')} : lance un scan pour les analyser et les ajouter ici si besoin.`);
-    say($('cleanSum'), `${plural(c.files, 'fichier à nettoyer', 'fichiers à nettoyer')} · ${plural(c.tracks, 'piste à retirer', 'pistes à retirer')} · ${fmtBytes(c.bytes)} au total.${scope ? ` Périmètre : ${scope}.` : ''}${cleanNext ? ` ${cleanShown} affichés : « Charger la suite » pour voir les autres.` : ''}`);
+    say($('cleanSum'), `${plural(c.files, 'fichier à nettoyer', 'fichiers à nettoyer')} · ${plural(c.tracks, 'piste à retirer', 'pistes à retirer')} · ${fmtBytes(c.bytes)} au total.${scope ? ` Périmètre : ${scope}.` : ''}`);
     say($('selInfoC'), n ? `${plural(n, 'fichier coché', 'fichiers cochés')}.` : 'Aucun fichier coché : « Nettoyer » traitera tous les fichiers de la liste.');
     $('stripBtn').disabled = !c.files || batchRunning;
     $('stripBtn').textContent = n ? `Nettoyer ${plural(n, 'fichier coché', 'fichiers cochés')}` : `Nettoyer ${plural(c.files, 'fichier', 'fichiers')}`;
@@ -1401,7 +1417,7 @@
   const planBody = $('planBody'), applyBtn = $('applyBtn'), undoBtn = $('undoBtn'), moreBtn = $('moreBtn');
   const STATUS = { ready: ['✓', 'Prêt'], review: ['!', 'À vérifier'], unchanged: ['=', 'Déjà bien nommé'], conflict: ['✕', 'Conflit'], 'no-match': ['?', 'Sans correspondance'], error: ['✕', 'Erreur'], ignored: ['–', 'Ignoré'], duplicate: ['✕', 'Même destination'] };
   const IDX_LABELS = { to_rename: 'À renommer', no_match: 'Sans correspondance', conflict: 'Conflits', duplicate: 'Doublons', ignored: 'Ignorés' };
-  const PLAN_BATCH = 200, APPLY_BATCH = 1000, IDX_PAGE = 1000; // 1000 = maximum de l'API : un seul appel remplace les échecs mémorisés
+  const PLAN_BATCH = 200, APPLY_BATCH = 1000, IDX_PAGE = 1000; // limites techniques par appel (maximum de l'API pour IDX_PAGE) ; la liste affichée est toujours complète
   let lastApplied = [], lastPlan = [], indexState = null, idxLoad = 0, idxNext = null;
 
   async function applyBatched(operations) {
@@ -1437,7 +1453,7 @@
     return m;
   }
 
-  // Les lignes du plan portent des cases : pas de fenêtrage ; les listes de l'index sont paginées (200 + « Charger la suite »).
+  // Les lignes du plan portent des cases : pas de fenêtrage ; les listes de l'index sont chargées en entier, page par page (invisible).
   function renderPlan(items, state = null) {
     indexState = state; idxNext = null; moreBtn.hidden = true; idxLoad++; // annule tout chargement en cours
     if (!state) lastPlan = items;
@@ -1447,6 +1463,7 @@
     applyBtn.hidden = state === 'ignored';
     $('ignoreBtn').hidden = !state || state === 'ignored';
     $('unignoreBtn').hidden = state !== 'ignored';
+    $('assocBtn').hidden = state !== 'no_match';
     planBody.replaceChildren();
     say($('renameStatus'), '');
     collapsed.clear(); foldRows.clear(); foldDefault = items.length > 100; folderStack = []; // longue liste : dossiers repliés au départ
@@ -1492,6 +1509,10 @@
     const st = td(tr, 'st', el('span', { className: 'badge' + tone, textContent: `${icon} ${word}` }), conf);
     st.dataset.l = 'État';
     if (it.message && !it.duplicateOf?.length) st.append(el('div', { textContent: it.message })); // refus du serveur (épisode relié à un film, gabarit invalide…) lisibles en entier
+    if (it.status === 'no-match') { // pas de correspondance automatique : on la cherche à la main
+      const b = el('button', { className: 'btn mini', textContent: 'Associer…', onclick: () => openAssoc([it.source], it.source.slice(slash + 1)) });
+      b.setAttribute('aria-label', 'Chercher une correspondance pour ' + it.source); st.append(b);
+    }
     if (dup) {
       const twins = it.duplicateOf?.length ? it.duplicateOf : others;
       tr.className = 'dup';
@@ -1514,8 +1535,7 @@
     td(tr, 'pad0').append(el('label', { className: 'cb' }, cb));
     const c = td(tr, 'mono', el('span', { className: 'chev', textContent: '▸' }), path.slice(path.lastIndexOf('/') + 1) + '/', el('span', { className: 'cnt muted' }));
     c.colSpan = 3; c.style.paddingLeft = (16 + 22 * depth) + 'px';
-    const pb = el('button', { className: 'btn mini assoc', textContent: "Voir l'association", hidden: true, onclick: () => openMatch(path) });
-    pb.setAttribute('aria-label', "Voir et changer l'association du dossier " + path);
+    const pb = el('button', { className: 'btn mini assoc', hidden: true, onclick: () => openMatch(path) });
     c.append(pb); foldRows.set(path, pb);
     tr.setAttribute('role', 'row'); tr.setAttribute('aria-expanded', 'true');
     if (foldDefault) collapsed.add(path);
@@ -1530,13 +1550,14 @@
     folderStack.length = k;
     for (; k < segs.length; k++) { const p = segs.slice(0, k + 1).join('/'); folderStack.push(p); planBody.append(foldRow(p, k)); }
     planBody.append(tr);
-    if (it.match) { const pb = foldRows.get(tr.dataset.dir); if (pb) pb.hidden = false; } // dossier avec au moins un fichier apparié
+    const pb = foldRows.get(tr.dataset.dir); // « Voir l'association » dès qu'un fichier du dossier est apparié, sinon « Associer… »
+    if (pb && (it.match || pb.hidden)) { const m = !!it.match; pb.hidden = false; pb.textContent = m ? "Voir l'association" : 'Associer…'; pb.setAttribute('aria-label', (m ? "Voir et changer l'association du dossier " : 'Associer les fichiers du dossier ') + tr.dataset.dir); }
   }
 
   // ---- Association d'un dossier : affiches des candidats, choix manuel, nouveau plan des fichiers du dossier ----
   const foldRows = new Map(); // chemin de dossier -> bouton « Voir l'association »
   const mDlg = $('matchDlg');
-  let mFiles = [], mCur = null, mFolder = '';
+  let mFiles = [], mCur = null, mFolder = '', mOpener = null;
 
   function matchCard(m) {
     const cur = mCur && mCur.provider === m.provider && mCur.id === m.id;
@@ -1575,12 +1596,24 @@
     $('matchCards').replaceChildren(...ms.map(matchCard));
   }
 
+  // Fichiers sans correspondance : même fenêtre, champ de recherche prérempli avec le nom du fichier et mis au premier plan.
+  function openAssoc(files, label) {
+    mFiles = files; mFolder = ''; mCur = null; mOpener = document.activeElement;
+    const base = files[0].slice(files[0].lastIndexOf('/') + 1);
+    say($('matchT'), `Associer « ${label} »`);
+    say($('matchSub'), `${plural(files.length, 'fichier sans correspondance', 'fichiers sans correspondance')}. Tape le titre cherché, puis choisis la bonne affiche : ${files.length > 1 ? 'ils seront associés' : 'il sera associé'} à ce titre.`);
+    $('matchQ').value = base.replace(/\.[^.]+$/, '').replace(/[._]+/g, ' ');
+    mDlg.showModal();
+    searchCandidates(base).then(() => { if (mDlg.open && !mLocked) $('matchQ').focus(); }); // la recherche désactive le champ : le focus revient une fois finie
+  }
+
   function openMatch(path) {
     const rows = [...fileRows()].filter(tr => tr.dataset.dir === path && tr._it);
     mFiles = rows.map(tr => tr._it.source);
     const sample = rows.find(tr => tr._it.match)?._it;
-    if (!sample) return;
-    mCur = sample.match;
+    if (!rows.length) return;
+    if (!sample) { openAssoc(mFiles, path.slice(path.lastIndexOf('/') + 1) + '/'); return; }
+    mOpener = document.activeElement; mCur = sample.match;
     say($('matchT'), `Association de « ${path.slice(path.lastIndexOf('/') + 1)} »`);
     say($('matchSub'), `${plural(mFiles.length, 'fichier', 'fichiers')} dans ce dossier. Actuellement : ${mCur.title}${mCur.year ? ` (${mCur.year})` : ''}, ${Math.round(mCur.score * 100)} %. Choisis la bonne affiche pour renommer tous ces fichiers avec elle.`);
     $('matchQ').value = '';
@@ -1598,20 +1631,26 @@
       items.push(...r.data.items);
     }
     const bySrc = new Map(items.map(it => [it.source, it]));
+    let left = 0;
     for (const tr of [...fileRows()]) {
       const it = tr._it && bySrc.get(tr._it.source);
-      if (it) tr.replaceWith(planRow(it, new Map()));
+      if (!it) continue;
+      if (indexState === 'no_match' && it.status !== 'no-match') { tr.remove(); left++; } // associé : il sort de « Sans correspondance »
+      else tr.replaceWith(planRow(it, new Map()));
     }
     setMatchBusy(null); mDlg.close(); syncPlan();
     renameInit = false; // la liste Renommer relit l'index
-    say($('renameStatus'),`Association changée : ${m.title}${m.year ? ` (${m.year})` : ''}. Vérifie les nouveaux noms avant de renommer.`);
+    const name = `${m.title}${m.year ? ` (${m.year})` : ''}`;
+    say($('renameStatus'), indexState === 'no_match' ? `${plural(left, 'fichier associé', 'fichiers associés')} à ${name} : ${left > 1 ? 'ils sont' : 'il est'} maintenant dans « À renommer ».${left < items.length ? ' Les autres restent sans correspondance : voir leur message.' : ''}` : `Association changée : ${name}. Vérifie les nouveaux noms avant de renommer.`);
+    if (view === 'rename' && (!mOpener?.isConnected || mOpener === document.body)) ([...planBody.querySelectorAll('button.mini:not([hidden])')].find(b => b.offsetParent) ?? $('planTitle')).focus(); // le bouton cliqué n'existe plus : le focus reste dans la liste
+    if (indexState === 'no_match') refreshStatus().then(drawSrc); // pastilles : les compteurs ont changé
     await loadLibrary(); // la grille relit l'index
     if (view === 'title') { tNote = `Association changée : ${m.title}. Les fichiers sont à renommer dans l'onglet Renommer.`; location.hash = titleHash({ provider: m.provider, id: m.id, folder: mFolder }); } // les fichiers appartiennent maintenant à un autre titre
   }
 
   // ---- Accueil : la bibliothèque entière, une carte par association ----
-  let libGroups = [], libShown = 0;
-  const LIB_PAGE = 120;
+  let libGroups = [];
+  new ResizeObserver(() => document.documentElement.style.setProperty('--act-h', $('activity').offsetHeight + 'px')).observe($('activity')); // la barre de lettres se colle sous les tâches de fond
   // Les affiches se chargent quand la carte devient visible (une requête de recherche par titre, mise en cache côté serveur).
   const posterObs = new IntersectionObserver(entries => {
     for (const e of entries) {
@@ -1639,7 +1678,7 @@
   // Affiche d'un titre : une carte-lien vers sa page ; badges = confiance de l'association et fichiers à renommer.
   function libCard(g) {
     const ph = el('div', { className: 'poster' }, svgIcon('film'));
-    ph._g = g; posterObs.observe(ph);
+    ph._g = g; posterObs.observe(ph); // une seule fois : la carte est gardée (cardOf) et réutilisée à chaque filtre
     const sure = g.lowest >= 0.6, ren = g.states?.to_rename ?? 0;
     const dupe = dupTitles.has(g.title.toLowerCase()); // deux dossiers pour un même titre : le nom du dossier les distingue
     return el('a', { className: 'pc', href: titleHash(g), ariaLabel: `${g.title}${g.year ? ' (' + g.year + ')' : ''}, ${plural(g.files, 'fichier', 'fichiers')}${dupe ? ', dossier ' + g.folder : ''}${sure ? '' : ', association à vérifier'}` }, ph,
@@ -1650,19 +1689,44 @@
 
   // Filtres en pastilles : tous les calculs viennent de l'index (confiance, fichiers à renommer, type).
   const LIB_FILTERS = { all: ['Tous', () => true], check: ['À vérifier', g => g.lowest < 0.6], rename: ['À renommer', g => (g.states?.to_rename ?? 0) > 0], movie: ['Films', g => g.type === 'movie'], series: ['Séries', g => g.type === 'series'] };
-  let libFilter = 'all', libFolder = '', dupTitles = new Set();
+  let libFilter = 'all', libFolder = '', dupTitles = new Set(), libSort = 'score';
+  // Première lettre du titre sans accent, en majuscule ; « # » pour un chiffre ou un symbole.
+  const azKey = t => { const c = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().charAt(0).toUpperCase(); return c >= 'A' && c <= 'Z' ? c : '#'; };
+  // Cartes gardées par groupe : un filtre ou une frappe ne fait que déplacer des nœuds existants, rien n'est reconstruit.
+  const cards = new WeakMap();
+  const cardOf = g => { let c = cards.get(g); if (!c) { c = libCard(g); c.dataset.az = azKey(g.title); cards.set(g, c); } return c; };
 
-  function drawLib(more = false) {
+  // Saute à la première carte de la lettre ; passe d'abord en tri A → Z (la barre n'a de sens que dans cet ordre).
+  function jumpTo(l) {
+    if (libSort !== 'az') { libSort = 'az'; drawLib(); }
+    const hits = $('libGrid').querySelectorAll(`[data-az="${l}"]`);
+    if (!hits.length) return;
+    const reveal = () => hits[0].scrollIntoView({ block: 'start' }); // la marge haute vient de scroll-padding-top (en-tête, tâches, barre)
+    reveal(); hits[0].focus({ preventScroll: true });
+    requestAnimationFrame(reveal); // content-visibility : les cartes de dessus n'ont qu'une taille estimée avant d'être dessinées
+    say($('libMsg'), `${l === '#' ? 'Chiffres et symboles' : 'Lettre ' + l} : ${plural(hits.length, 'titre', 'titres')}.`);
+  }
+  function drawAz(list) {
+    const have = new Set(list.map(g => azKey(g.title)));
+    swapKids($('libAz'), [...'#ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(l => {
+      const b = el('button', { textContent: l, disabled: !have.has(l), onclick: () => jumpTo(l) });
+      b.setAttribute('aria-label', l === '#' ? 'Aller aux titres commençant par un chiffre ou un symbole' : 'Aller aux titres commençant par ' + l);
+      return b;
+    }));
+  }
+
+  function drawLib() {
     const q = $('libQ').value.trim().toLowerCase();
     swapKids($('libChips'), Object.entries(LIB_FILTERS).map(([k, [label, fn]]) => {
       const n = libGroups.filter(fn).length;
       return el('button', { className: 'chip', textContent: `${label} (${n})`, hidden: k !== 'all' && !n && k !== libFilter, ariaPressed: String(k === libFilter), onclick: () => { libFilter = k; drawLib(); } });
-    }));
+    }).concat(el('button', { className: 'chip', textContent: 'Tri A → Z', ariaPressed: String(libSort === 'az'), onclick: () => { libSort = libSort === 'az' ? 'score' : 'az'; drawLib(); } })));
     const list = libGroups.filter(g => LIB_FILTERS[libFilter][1](g) && (!libFolder || g.library === libFolder) && (!q || `${g.title} ${g.folder}`.toLowerCase().includes(q)));
-    libShown = more ? libShown + LIB_PAGE : LIB_PAGE;
-    posterObs.disconnect(); // les cartes remplacées ci-dessous ne doivent pas rester observées (fuite à chaque frappe)
-    $('libGrid').replaceChildren(...list.slice(0, libShown).map(libCard));
-    $('libMore').hidden = list.length <= libShown;
+    if (libSort === 'az') list.sort((a, b) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' }));
+    const frag = document.createDocumentFragment(); // tout est affiché ; content-visibility laisse le navigateur ne dessiner que ce qui est proche de l'écran
+    for (const g of list) frag.append(cardOf(g));
+    $('libGrid').replaceChildren(frag);
+    drawAz(list); $('libAz').hidden = !libGroups.length;
     $('libEmpty').hidden = libGroups.length > 0 || !libLoaded;
     say($('libMsg'), libGroups.length ? `${plural(list.length, 'titre affiché', 'titres affichés')} sur ${libGroups.length}.` : '');
     $('libScanBar').hidden = !libFolder; if (libFolder) say($('libScan'), `Scanner cette bibliothèque (${libFolder})`);
@@ -1695,7 +1759,7 @@
   let libLoaded = false;
   async function loadLibrary() {
     const r = await api('/api/index/library');
-    if (r.ok) libGroups = r.data.groups;
+    if (r.ok) { libGroups = r.data.groups; posterObs.disconnect(); } // les cartes de l'ancienne liste (détachées) ne restent pas observées ; drawLib recrée celles de la nouvelle
     const seen = new Map(); for (const g of libGroups) seen.set(g.title.toLowerCase(), (seen.get(g.title.toLowerCase()) ?? 0) + 1);
     dupTitles = new Set([...seen].filter(([, n]) => n > 1).map(([t]) => t));
     libLoaded = true;
@@ -1706,10 +1770,9 @@
   // go('home', false) : ne pas voler le focus au champ pendant la frappe.
   $('libQ').oninput = () => { if (view !== 'home') go('home', false); drawLib(); };
   $('searchForm').onsubmit = e => { e.preventDefault(); if (view !== 'home') go('home', false); };
-  $('libMore').onclick = () => drawLib(true);
 
   async function openGroup(g) {
-    const tok = ++mTok;
+    const tok = ++mTok; mOpener = null;
     say($('matchT'), `Association de « ${g.title} »`);
     say($('matchSub'), 'Chargement des fichiers du dossier…');
     $('matchQ').value = ''; $('matchCards').replaceChildren();
@@ -1938,16 +2001,16 @@
     const r = await api(`/api/index/items?state=${state}&limit=${IDX_PAGE}${pfx()}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''));
     return r.ok ? { items: r.data.items, next: r.data.next ?? null, error: '' } : { items: [], next: cursor, error: r.error };
   }
-  const loadedNote = () => say($('renameStatus'), `${fileRows().length} chargé(s)` + (idxNext ? ', d\'autres sont disponibles' : '') + '.');
+  const loadedNote = () => say($('renameStatus'), `${plural(fileRows().length, 'fichier', 'fichiers')}.` + (idxNext ? ' La suite de la liste n\'a pas pu être chargée.' : ''));
 
   async function loadIndex(state) {
     const token = ++idxLoad; // un clic plus récent remplace ce chargement
     say($('renameStatus'), `Chargement : ${IDX_LABELS[state]}…`);
-    // Toutes les pages d'un coup ; en cas d'erreur, ce qui est chargé s'affiche et « Charger la suite » reprend là où ça s'est arrêté.
+    // Toutes les pages d'un coup ; en cas d'erreur, ce qui est chargé s'affiche et « Réessayer » reprend là où ça s'est arrêté.
     let { items, next, error } = await idxPage(state, null);
     while (next && !error) {
       if (token !== idxLoad) return;
-      say($('renameStatus'), `Chargement : ${IDX_LABELS[state]} (${items.length})…`);
+      say($('renameStatus'), `Chargement : ${IDX_LABELS[state]} (${items.length}${scope || !counts[state] ? '' : ' / ' + counts[state]})…`); // le total global ne vaut pas pour un périmètre
       const page = await idxPage(state, next);
       items = items.concat(page.items); next = page.next; error = page.error;
     }
@@ -1990,6 +2053,11 @@
     btn.disabled = false;
     syncPlan(); refreshStatus();
   }
+  $('assocBtn').onclick = () => {
+    const files = [...planBody.querySelectorAll('input[data-src]:checked')].map(b => b.dataset.src);
+    if (!files.length) { say($('renameStatus'), 'Rien de coché : coche les fichiers à associer au même titre.'); return; }
+    openAssoc(files, plural(files.length, 'fichier', 'fichiers'));
+  };
   $('ignoreBtn').onclick = () => markSelection('/api/index/ignore', $('ignoreBtn'), 'Ne plus proposer');
   $('unignoreBtn').onclick = () => markSelection('/api/index/unignore', $('unignoreBtn'), 'Proposer à nouveau');
 

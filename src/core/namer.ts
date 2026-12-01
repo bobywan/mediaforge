@@ -14,7 +14,24 @@ export interface NameInput {
   extension: string;
 }
 
-const MAX_SEGMENT = 180;
+/** Limite d'un nom en octets UTF-8 : 255 sur ext4/btrfs/SMB/NFS, avec une marge. */
+const MAX_BYTES = 240;
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
+/** Coupe à `max` octets UTF-8 sans casser un caractère, puis retire les points et espaces finaux laissés par la coupe. */
+export function truncateBytes(s: string, max: number): string {
+  let bytes = 0;
+  let out = '';
+  for (const ch of s) {
+    bytes += Buffer.byteLength(ch);
+    if (bytes > max) break;
+    out += ch;
+  }
+  return out.replace(/[. ]+$/, '');
+}
+
+/** Windows refuse CON, NUL, COM1… (avec ou sans extension) : un `_` les rend valides. */
+const unreserve = (s: string): string => (RESERVED.test(s) ? s.replace(/^[^.]*/, (m) => `${m}_`) : s);
 
 /** Nettoie un nom de fichier ou de dossier (caractères interdits sous Windows/SMB, points et espaces finaux). */
 export function sanitizeSegment(s: string): string {
@@ -78,8 +95,9 @@ export function buildDestination(format: string, input: NameInput): string {
   if (segments.length === 0) throw new Error('Gabarit de nommage invalide : nom vide.');
 
   const last = segments.length - 1;
-  const part = input.part === undefined ? '' : ` - cd${input.part}`;
+  const suffix = (input.part === undefined ? '' : ` - cd${input.part}`) + input.extension;
+  const budget = Math.max(MAX_BYTES - Buffer.byteLength(suffix), 1);
   return segments
-    .map((s, i) => (i === last ? s.slice(0, MAX_SEGMENT) + part + input.extension : s.slice(0, MAX_SEGMENT)))
+    .map((s, i) => (i === last ? unreserve(truncateBytes(s, budget - 1)) + suffix : unreserve(truncateBytes(s, MAX_BYTES - 1))))
     .join('/');
 }
