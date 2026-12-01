@@ -1179,7 +1179,7 @@
       if (!e.isIntersecting) continue;
       posterObs.unobserve(e.target);
       const g = e.target._g, q = new URLSearchParams({ provider: g.provider, id: g.id, title: g.title, ...(g.year ? { year: g.year } : {}), ...(g.type ? { type: g.type } : {}) });
-      api('/api/poster?' + q).then(r => { if (r.ok && r.data.url) e.target.replaceChildren(el('img', { src: r.data.url, alt: '', referrerPolicy: 'no-referrer' })); });
+      api('/api/poster?' + q).then(r => { if (r.ok && r.data.url) e.target.replaceChildren(el('img', { src: r.data.url, alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer' })); });
     }
   }, { rootMargin: '200px' });
 
