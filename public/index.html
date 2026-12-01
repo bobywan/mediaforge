@@ -532,7 +532,7 @@
       <p class="muted">Les listes viennent du dernier scan. Pour les mettre à jour : <a href="#scan">scanner la bibliothèque</a>.</p>
     </div>
     <div class="card empty" id="applyEmpty">
-      <h2>Rien à renommer ici</h2>
+      <h2 tabindex="-1">Rien à renommer ici</h2>
       <p id="applyEmptyP"></p>
       <div class="actions"><button class="btn" data-go="scan">Aller au scanner</button></div>
     </div>
@@ -1641,9 +1641,9 @@
     setMatchBusy(null); mDlg.close(); syncPlan();
     renameInit = false; // la liste Renommer relit l'index
     const name = `${m.title}${m.year ? ` (${m.year})` : ''}`;
-    say($('renameStatus'), indexState === 'no_match' ? `${plural(left, 'fichier associé', 'fichiers associés')} à ${name} : ${left > 1 ? 'ils sont' : 'il est'} maintenant dans « À renommer ».${left < items.length ? ' Les autres restent sans correspondance : voir leur message.' : ''}` : `Association changée : ${name}. Vérifie les nouveaux noms avant de renommer.`);
-    if (view === 'rename' && (!mOpener?.isConnected || mOpener === document.body)) ([...planBody.querySelectorAll('button.mini:not([hidden])')].find(b => b.offsetParent) ?? $('planTitle')).focus(); // le bouton cliqué n'existe plus : le focus reste dans la liste
-    if (indexState === 'no_match') refreshStatus().then(drawSrc); // pastilles : les compteurs ont changé
+    say($('renameStatus'), indexState === 'no_match' ? `${plural(left, 'fichier associé', 'fichiers associés')} à ${name} : ${left > 1 ? 'ils ne sont' : 'il n\'est'} plus ici (voir « À renommer », ou « Doublons » si plusieurs fichiers prennent le même nom).${left < items.length ? ' Les autres restent sans correspondance : voir leur message.' : ''}` : `Association changée : ${name}. Vérifie les nouveaux noms avant de renommer.`);
+    if (indexState === 'no_match') await refreshStatus().then(drawSrc); // pastilles : les compteurs ont changé
+    if (view === 'rename' && (!mOpener?.offsetParent || mOpener === document.body)) ([...planBody.querySelectorAll('button.mini:not([hidden])')].find(b => b.offsetParent) ?? ($('planBox').hidden ? $('applyEmpty').querySelector('h2') : $('planTitle'))).focus(); // le bouton cliqué a disparu : le focus reste dans la liste, une fois les pastilles redessinées
     await loadLibrary(); // la grille relit l'index
     if (view === 'title') { tNote = `Association changée : ${m.title}. Les fichiers sont à renommer dans l'onglet Renommer.`; location.hash = titleHash({ provider: m.provider, id: m.id, folder: mFolder }); } // les fichiers appartiennent maintenant à un autre titre
   }
