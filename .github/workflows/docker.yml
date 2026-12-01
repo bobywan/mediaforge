@@ -9,6 +9,12 @@ permissions:
   contents: write
   packages: write
 
+# Un push plus récent annule la publication en cours : sinon deux publications en parallèle,
+# la dernière à finir gagne `latest`, pas le dernier commit.
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
