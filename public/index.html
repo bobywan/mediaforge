@@ -1208,7 +1208,7 @@
     do {
       const r = await api(`/api/index/clean?limit=${MAX_BATCH}${pfx()}` + (cleanNext ? '&cursor=' + encodeURIComponent(cleanNext) : ''));
       if (tok !== cleanTok) return;
-      if (!r.ok) { if (r.status !== 503) { say($('stripMsg'), r.error); $('cleanMore').hidden = false; } return; }
+      if (!r.ok) { const quiet = r.status === 503 && !cleanShown; say($('stripMsg'), quiet ? '' : r.error); $('cleanMore').hidden = quiet; return; } // 503 sans rien de chargé = index désactivé, déjà signalé par #noIdx ; en cours de chargement, on garde l'erreur et « Réessayer »
       cleanLoaded = true;
       if (scope) cleanScoped = r.data.counts; else { cleanCounts = r.data.counts; cleanScoped = null; }
       cleanNext = r.data.next;
@@ -1551,7 +1551,7 @@
     for (; k < segs.length; k++) { const p = segs.slice(0, k + 1).join('/'); folderStack.push(p); planBody.append(foldRow(p, k)); }
     planBody.append(tr);
     const pb = foldRows.get(tr.dataset.dir); // « Voir l'association » dès qu'un fichier du dossier est apparié, sinon « Associer… »
-    if (pb && (it.match || pb.hidden)) { const m = !!it.match; pb.hidden = false; pb.textContent = m ? "Voir l'association" : 'Associer…'; pb.setAttribute('aria-label', (m ? "Voir et changer l'association du dossier " : 'Associer les fichiers du dossier ') + tr.dataset.dir); }
+    if (pb && (it.match || (it.status === 'no-match' && pb.hidden))) { const m = !!it.match; pb.hidden = false; pb.textContent = m ? "Voir l'association" : 'Associer…'; pb.setAttribute('aria-label', (m ? "Voir et changer l'association du dossier " : 'Associer les fichiers du dossier ') + tr.dataset.dir); }
   }
 
   // ---- Association d'un dossier : affiches des candidats, choix manuel, nouveau plan des fichiers du dossier ----
@@ -1691,7 +1691,7 @@
   const LIB_FILTERS = { all: ['Tous', () => true], check: ['À vérifier', g => g.lowest < 0.6], rename: ['À renommer', g => (g.states?.to_rename ?? 0) > 0], movie: ['Films', g => g.type === 'movie'], series: ['Séries', g => g.type === 'series'] };
   let libFilter = 'all', libFolder = '', dupTitles = new Set(), libSort = 'score';
   // Première lettre du titre sans accent, en majuscule ; « # » pour un chiffre ou un symbole.
-  const azKey = t => { const c = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().charAt(0).toUpperCase(); return c >= 'A' && c <= 'Z' ? c : '#'; };
+  const azKey = t => { const c = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u00c6\u00e6]/g, 'A').replace(/[\u0152\u0153]/g, 'O').trim().charAt(0).toUpperCase(); return c >= 'A' && c <= 'Z' ? c : '#'; };
   // Cartes gardées par groupe : un filtre ou une frappe ne fait que déplacer des nœuds existants, rien n'est reconstruit.
   const cards = new WeakMap();
   const cardOf = g => { let c = cards.get(g); if (!c) { c = libCard(g); c.dataset.az = azKey(g.title); cards.set(g, c); } return c; };
