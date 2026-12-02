@@ -4,13 +4,13 @@ import { buildDestination, DEFAULT_EPISODE_FORMAT, DEFAULT_MOVIE_FORMAT, sanitiz
 describe('namer', () => {
   it('film avec année', () => {
     expect(buildDestination(DEFAULT_MOVIE_FORMAT, { kind: 'movie', title: 'Heat', year: 1995, extension: '.mkv' })).toBe(
-      'Films/Heat (1995).mkv',
+      'Heat (1995).mkv',
     );
   });
 
   it("film sans année : pas de parenthèses vides", () => {
     expect(buildDestination(DEFAULT_MOVIE_FORMAT, { kind: 'movie', title: 'Heat', extension: '.mkv' })).toBe(
-      'Films/Heat.mkv',
+      'Heat.mkv',
     );
   });
 
@@ -25,22 +25,21 @@ describe('namer', () => {
         episodeTitle: "Cat's in the Bag...",
         extension: '.mkv',
       }),
-    ).toBe("Series/Breaking Bad/Breaking Bad - 1x02 - Cat's in the Bag.mkv");
+    ).toBe("Breaking Bad - 1x02 - Cat's in the Bag.mkv");
   });
 
   it('épisode sans titre, multi-épisodes', () => {
     expect(
       buildDestination(DEFAULT_EPISODE_FORMAT, { kind: 'episode', title: 'Show', season: 2, episodes: [3, 4], extension: '.mp4' }),
-    ).toBe('Series/Show/Show - 2x03-E04.mp4');
+    ).toBe('Show - 2x03-E04.mp4');
   });
 
   it('épisode : gabarit sans saison ou sans numéro dans le nom du fichier, ou sans épisode : refusé', () => {
     const ep: NameInput = { kind: 'episode', title: 'Show', season: 2, episodes: [1], extension: '.mkv' };
-    for (const format of ['{title} ({year})', 'Series/{title}/{episodeTitle}', 'Series/{title}/{title} - {episode:2}', 'Series/{episode:2}/{title}']) {
+    for (const format of ['{title} ({year})', 'Series/{title}/{episodeTitle}', 'Series/{title}/{title} - {episode:2}', 'Series/{episode:2}/{title}', 'Series/{title}/Saison {season}/{title} E{episode:2}']) {
       expect(() => buildDestination(format, ep), format).toThrow(/season.*episode/);
     }
     expect(() => buildDestination(DEFAULT_EPISODE_FORMAT, { ...ep, episodes: [] })).toThrow();
-    expect(buildDestination('Series/{title}/Saison {season}/{title} E{episode:2}', ep)).toBe('Series/Show/Saison 2/Show E01.mkv');
     expect(buildDestination('{title}', { kind: 'movie', title: 'X', extension: '.mkv' })).toBe('X.mkv'); // un film n'a besoin d'aucun numéro
   });
 
@@ -61,7 +60,7 @@ describe('namer', () => {
 describe('namer — multi-disques', () => {
   it('suffixe « - cdN » avant l’extension (convention Plex/Jellyfin)', () => {
     expect(buildDestination(DEFAULT_MOVIE_FORMAT, { kind: 'movie', title: 'X', year: 2026, part: 2, extension: '.mkv' })).toBe(
-      'Films/X (2026) - cd2.mkv',
+      'X (2026) - cd2.mkv',
     );
   });
 });

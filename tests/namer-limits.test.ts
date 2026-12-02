@@ -25,7 +25,7 @@ describe('longueur des noms (octets UTF-8)', () => {
   it('un titre latin long garde son extension et ne dépasse pas la limite', () => {
     const out = movie('A'.repeat(400));
     expect(out.endsWith('.mkv')).toBe(true);
-    expect(bytes(out.split('/')[1]!)).toBeLessThanOrEqual(255);
+    expect(bytes(out)).toBeLessThanOrEqual(255);
   });
 
   it("un nom coupé ne finit pas par un espace ou un point avant l'extension", () => {
@@ -46,23 +46,23 @@ describe('longueur des noms (octets UTF-8)', () => {
   });
 
   it("un nom court n'est pas modifié", () => {
-    expect(movie('Heat')).toBe('Films/Heat.mkv');
+    expect(movie('Heat')).toBe('Heat.mkv');
   });
 });
 
 describe('noms réservés Windows', () => {
   it.each(['Con', 'NUL', 'aux', 'Prn', 'COM1', 'lpt9'])('%s reçoit un _ comme nom de fichier', (t) => {
-    expect(movie(t, '.mkv')).toBe(`Films/${t}_.mkv`);
+    expect(movie(t, '.mkv')).toBe(`${t}_.mkv`);
   });
 
   it('un nom qui contient seulement le mot réservé est laissé tel quel', () => {
-    expect(movie('Con Air')).toBe('Films/Con Air.mkv');
-    expect(movie('Console')).toBe('Films/Console.mkv');
-    expect(movie('COM10')).toBe('Films/COM10.mkv');
+    expect(movie('Con Air')).toBe('Con Air.mkv');
+    expect(movie('Console')).toBe('Console.mkv');
+    expect(movie('COM10')).toBe('COM10.mkv');
   });
 
   it('un dossier réservé est protégé aussi', () => {
-    const out = buildDestination(DEFAULT_EPISODE_FORMAT, { kind: 'episode', title: 'Nul', season: 1, episodes: [1], extension: '.mkv' });
+    const out = buildDestination('Series/{title}/' + DEFAULT_EPISODE_FORMAT, { kind: 'episode', title: 'Nul', season: 1, episodes: [1], extension: '.mkv' });
     expect(out.split('/')[1]).toBe('Nul_');
   });
 });

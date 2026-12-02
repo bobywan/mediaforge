@@ -6,7 +6,7 @@ Lire **`docs/ARCHITECTURE.md`** avant d'ouvrir le code : c'est la carte complèt
 
 1. `core/parser/parseFilename.ts` : nom → titre, année, kind (`movie` | `episode` | `anime`), saison, épisodes.
 2. `server/matchService.ts` `matchFilename` : recherche (`api/registry.ts`, mode auto = `AUTO_ORDER`, TMDb en premier), score (`core/matcher.ts`), puis détails d'épisodes. Titre d'épisode manquant → autres fournisseurs ; saison inconnue de TMDb → renumérotation par date de diffusion (score plafonné sous `REVIEW_THRESHOLD`).
-3. `server/planService.ts` `planFiles` : une association de série par **dossier de carte** (`cardFolder`) : celle de l'index (`LibraryIndex.folderMatch`), sinon le premier épisode sûr du lot ; imposée aux autres épisodes du dossier. Puis nom via `core/namer.ts` (seul le dernier segment du gabarit compte : le fichier reste dans son dossier), conflits.
+3. `server/planService.ts` `planFiles` : une association de série par **dossier de carte** (`cardFolder`) : celle de l'index (`LibraryIndex.folderMatch`), sinon le premier épisode sûr du lot ; imposée aux autres épisodes du dossier. Puis nom via `core/namer.ts` (gabarits du nom de fichier seul : le fichier reste dans son dossier), conflits.
 4. `server/indexer.ts` : scan → `planFiles` par lots → `toResult` → états d'index (`ok`, `to_rename`, `no_match`, `conflict`, `duplicate`, `ignored`, `pending`).
 5. `core/rename.ts` `applyRenames` : seule écriture sur disque des renommages (jamais d'écrasement, jamais hors `MEDIA_ROOT`).
 

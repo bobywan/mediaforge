@@ -80,8 +80,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     scanMinAgeMinutes: e.SCAN_MIN_AGE_MINUTES,
     stripOtherLanguages: e.STRIP_OTHER_LANGUAGES === 'true',
     publicDir: e.PUBLIC_DIR,
-    movieFormat: e.MOVIE_FORMAT ?? DEFAULT_MOVIE_FORMAT,
-    episodeFormat: e.EPISODE_FORMAT ?? DEFAULT_EPISODE_FORMAT,
+    // Le fichier reste dans son dossier : seul le nom compte, les dossiers d'un ancien gabarit (`Films/…`) sont ignorés.
+    movieFormat: e.MOVIE_FORMAT?.split('/').pop() || DEFAULT_MOVIE_FORMAT,
+    episodeFormat: e.EPISODE_FORMAT?.split('/').pop() || DEFAULT_EPISODE_FORMAT,
     tmdbApiKey: e.TMDB_API_KEY,
     tmdbReadToken: e.TMDB_READ_TOKEN,
     tmdbLanguage: e.TMDB_LANGUAGE,

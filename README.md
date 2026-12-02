@@ -82,9 +82,9 @@ Voir `docs/portainer.md` pour le déploiement pas à pas sur Portainer.
 
 L'interface propose un aperçu avant toute modification : choisis une liste issue du dernier scan, vérifie les destinations, coche ceux à renommer, puis « Appliquer ». Un bouton permet d'annuler le dernier renommage, même après un rechargement de la page ou un redémarrage (journal `last_rename` de la table `settings`, lu par `GET /api/rename/undo`).
 
-- Un fichier existant n'est jamais écrasé ; les destinations restent dans `MEDIA_ROOT`. Le renommage ne déplace plus le fichier : il garde son dossier et seul son nom change (le plan applique le dernier segment du gabarit au dossier d'origine).
+- Un fichier existant n'est jamais écrasé ; les destinations restent dans `MEDIA_ROOT`. Le renommage ne déplace plus le fichier : il garde son dossier et seul son nom change.
 - Gabarits configurables : `MOVIE_FORMAT` et `EPISODE_FORMAT` (jetons `{title}` `{year}` `{season:2}` `{episode:2}` `{episodeTitle}`).
-  Par défaut : `Films/{title} ({year})` et `Series/{title}/{title} - {season}x{episode:2} - {episodeTitle}`. Seul le dernier segment compte pour le plan : `Films/Abominable (2019).mkv` devient `Abominable (2019).mkv` dans son dossier actuel, et un épisode `Arcane - 1x01 - Titre.mkv`. (`POST /api/rename/apply` accepte toujours une destination dans un autre dossier de `MEDIA_ROOT`.)
+  Ils décrivent le nom du fichier seul. Par défaut : `{title} ({year})` (`Abominable (2019).mkv`) et `{title} - {season}x{episode:2} - {episodeTitle}` (`Arcane - 1x01 - Titre.mkv`). Un ancien gabarit avec dossiers (`Films/{title} ({year})`) reste accepté : seul son dernier segment est utilisé. Un gabarit d.épisode doit contenir `{season}` et `{episode}`. (`POST /api/rename/apply` accepte toujours une destination dans un autre dossier de `MEDIA_ROOT`.)
 - Le scan de la bibliothèque est paginé (`GET /api/library/scan?path=&cursor=&limit=`, 1000 fichiers par page par défaut, 5000 max) : il n'y a plus de limite globale. `MAX_SCAN_DEPTH` (défaut 20, de 1 à 64) borne la profondeur des sous-dossiers parcourus.
 - L'application n'a pas d'authentification : à garder sur le réseau local ou derrière un VPN.
 

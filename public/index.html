@@ -1948,7 +1948,7 @@
     const ex = boxes[0].dataset;
     const ok = await ask({
       title: `Renommer ${plural(boxes.length, 'fichier', 'fichiers')} ?`,
-      body: [`${plural(boxes.length, 'fichier sera renommé', 'fichiers seront renommés')} (et déplacé${boxes.length > 1 ? 's' : ''} si le nouveau nom est dans un autre dossier) dans ta bibliothèque.`, `Exemple : « ${ex.from} » deviendra « ${ex.to} ».`, "Si un fichier échoue, il est signalé et les autres sont quand même renommés.", 'Tu pourras annuler juste après avec « Annuler le dernier renommage ».'],
+      body: [`${plural(boxes.length, 'fichier sera renommé', 'fichiers seront renommés')} dans ta bibliothèque (chacun reste dans son dossier).`, `Exemple : « ${ex.from} » deviendra « ${ex.to} ».`, "Si un fichier échoue, il est signalé et les autres sont quand même renommés.", 'Tu pourras annuler juste après avec « Annuler le dernier renommage ».'],
       ok: `Oui, renommer ${plural(boxes.length, 'fichier', 'fichiers')}`,
     });
     if (!ok) return;

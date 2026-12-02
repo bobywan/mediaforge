@@ -56,7 +56,7 @@ Le lot ne s'arrête jamais sur une erreur : l'élément passe `error` (avec `err
 `POST /api/rename/plan` (même corps, même réponse) : un élément porte `originalLanguage` (VO ISO 639-1) quand `STRIP_OTHER_LANGUAGES` est actif et que la VO est connue. Nouveaux refus, `status: "error"` avec `message` et sans `destination` :
 
 - le nom est celui d'un épisode (numéro d'épisode trouvé) mais la correspondance est un film : `Le nom ressemble à un épisode mais « X » est un film : proposition refusée.` ;
-- `EPISODE_FORMAT` ne contient pas `{season}` quelque part et `{episode}` dans le nom du fichier (dernier segment) : `Gabarit d'épisode invalide : le nom du fichier doit contenir {season} et {episode}.` Un titre d'épisode manquant n'enlève jamais la saison ni le numéro.
+- `EPISODE_FORMAT` ne contient pas `{season}` et `{episode}` dans le nom du fichier : `Gabarit d'épisode invalide : le nom du fichier doit contenir {season} et {episode}.` Un titre d'épisode manquant n'enlève jamais la saison ni le numéro.
 
 Dans l'index ces éléments sont classés `no_match` avec ce message (jamais `to_rename` ni `duplicate`).
 

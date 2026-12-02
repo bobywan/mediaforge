@@ -1,5 +1,6 @@
-export const DEFAULT_MOVIE_FORMAT = 'Films/{title} ({year})';
-export const DEFAULT_EPISODE_FORMAT = 'Series/{title}/{title} - {season}x{episode:2} - {episodeTitle}';
+/** Gabarits du nom de fichier seul (le fichier garde son dossier). */
+export const DEFAULT_MOVIE_FORMAT = '{title} ({year})';
+export const DEFAULT_EPISODE_FORMAT = '{title} - {season}x{episode:2} - {episodeTitle}';
 
 export interface NameInput {
   kind: 'movie' | 'episode';
@@ -54,7 +55,7 @@ export function buildDestination(format: string, input: NameInput): string {
   // Un épisode doit toujours porter sa saison et son numéro dans son nom (le dernier segment) : sinon des épisodes différents visent le même fichier.
   if (input.kind === 'episode') {
     const name = format.slice(format.lastIndexOf('/') + 1);
-    if (!/\{season(?::\d+)?\}/.test(format) || !/\{episode(?::\d+)?\}/.test(name) || !input.episodes?.length) {
+    if (!/\{season(?::\d+)?\}/.test(name) || !/\{episode(?::\d+)?\}/.test(name) || !input.episodes?.length) {
       throw new Error("Gabarit d'épisode invalide : le nom du fichier doit contenir {season} et {episode}.");
     }
   }
