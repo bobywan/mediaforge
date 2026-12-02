@@ -65,18 +65,20 @@ export async function matchFilename(
 ): Promise<MatchOutcome> {
   const parsed = parseFilename(filename);
   if (!parsed.title) return { parsed, provider: null, matches: [], episodes: [] };
-  // Association choisie à la main : pas de recherche, confiance maximale.
-  if (forced) return withEpisodes(registry, parsed, forced.provider, [{ ...forced, score: 1 }], log, false);
-
-  const cached = (query: SearchQuery): Promise<SearchResult> => {
-    const key = JSON.stringify([requested, query]);
+  const cached = (query: SearchQuery, from = requested): Promise<SearchResult> => {
+    const key = JSON.stringify([from, query]);
     let pending = cache?.get(key);
     if (!pending) {
-      pending = search(registry, requested, query, log);
+      pending = search(registry, from, query, log);
       cache?.set(key, pending);
     }
     return pending;
   };
+  // Association choisie à la main : pas de recherche, confiance maximale.
+  if (forced) {
+    const query: SearchQuery = { title: forced.title, kind: parsed.kind, ...(forced.year ? { year: forced.year } : {}) };
+    return withEpisodes(registry, parsed, forced.provider, [{ ...forced, score: 1 }], log, false, requested === 'auto' ? query : undefined, cached);
+  }
   const year = parsed.year ?? yearHint;
   let query: SearchQuery = { title: parsed.title, kind: parsed.kind, ...(year ? { year } : {}) };
   let result = await cached(query);
@@ -87,8 +89,13 @@ export async function matchFilename(
   }
   if ('error' in result) return { parsed, provider: null, matches: [], episodes: [], error: result.error };
 
-  return withEpisodes(registry, parsed, result.provider, rankMatches(query, result.raw), log, result.failed === true);
+  return withEpisodes(registry, parsed, result.provider, rankMatches(query, result.raw), log, result.failed === true, requested === 'auto' ? query : undefined, cached);
 }
+
+/** « Épisode 5 » : nom de remplissage d'un fournisseur qui n'a pas le titre. */
+const PLACEHOLDER_TITLE = /^[eé]pisode\s*\d+$/i;
+/** En dessous, la série trouvée chez un autre fournisseur n'est pas sûre : mieux vaut pas de titre qu'un titre faux. */
+const FALLBACK_MIN_SCORE = 0.8;
 
 /** Détails des épisodes du meilleur résultat (si c'est une série). */
 async function withEpisodes(
@@ -98,20 +105,47 @@ async function withEpisodes(
   matches: ScoredMatch[],
   log: Logger,
   failed: boolean,
+  /** Mode auto seulement : recherche à rejouer chez les autres fournisseurs pour un titre d'épisode manquant. */
+  fallback?: SearchQuery,
+  searchFrom?: (query: SearchQuery, provider: ProviderId) => Promise<SearchResult>,
 ): Promise<MatchOutcome> {
   const best = matches[0];
   const episodes: EpisodeDetails[] = [];
   let transient = failed;
-  const provider = providerId ? registry.get(providerId) : undefined;
-  if (best && best.type === 'series' && parsed.season !== undefined && provider?.getEpisode) {
+  // Un anime sans saison dans son nom est rangé en saison 1 (voir namer) : on cherche le titre au même endroit.
+  const season = parsed.season ?? (parsed.kind === 'anime' ? 1 : undefined);
+  if (best && best.type === 'series' && season !== undefined) {
+    const provider = providerId ? registry.get(providerId) : undefined;
+    const others = fallback ? registry.forKind(fallback.kind).filter((p) => p.id !== providerId && p.getEpisode) : [];
+    const seriesIds = new Map<ProviderId, string | undefined>();
+    if (providerId) seriesIds.set(providerId, best.id);
+
     for (const ep of parsed.episodes) {
-      try {
-        const details = await provider.getEpisode(best.id, parsed.season, ep);
-        if (details) episodes.push(details);
-      } catch (err) {
-        transient = true;
-        log.warn({ err, episode: ep }, 'Détail d’épisode indisponible');
+      let found: EpisodeDetails | undefined;
+      for (const p of provider ? [provider, ...others] : others) {
+        if (!p.getEpisode) continue;
+        try {
+          if (!seriesIds.has(p.id)) {
+            const result = await searchFrom!(fallback!, p.id);
+            if ('error' in result) throw new Error(result.error.message);
+            const hit = rankMatches(fallback!, result.raw).find((m) => m.type === 'series' && m.score >= FALLBACK_MIN_SCORE);
+            seriesIds.set(p.id, hit?.id);
+          }
+          const id = seriesIds.get(p.id);
+          const details = id === undefined ? null : await p.getEpisode(id, season, ep);
+          if (!details) continue;
+          if (details.title && !PLACEHOLDER_TITLE.test(details.title)) {
+            found = details;
+            break;
+          }
+          const { title: _, ...untitled } = details;
+          found ??= untitled;
+        } catch (err) {
+          transient = true;
+          log.warn({ err, episode: ep, provider: p.id }, 'Détail d’épisode indisponible');
+        }
       }
+      if (found) episodes.push(found);
     }
   }
   return { parsed, provider: providerId, matches, episodes, ...(transient ? { transient: true as const } : {}) };
