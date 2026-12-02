@@ -105,7 +105,7 @@ export function registerMediaRoutes(app: FastifyInstance, mediaRoot: string, min
 
   app.get('/api/media/strip-quebec/batch', async () => batch.snapshot());
 
-  // Route isolée : corps ignoré, donc un POST vide avec `Content-Type: application/json` est accepté (voir /api/analysis/stop).
+  // Route isolée : corps ignoré, donc un POST vide avec `Content-Type: application/json` est accepté.
   void app.register(async (scoped) => {
     scoped.addContentTypeParser('application/json', (_request, _payload, done) => done(null, undefined));
     scoped.post('/api/media/strip-quebec/batch/cancel', async () => ({ cancelled: batch.cancel() }));

@@ -38,7 +38,6 @@ src/
     libraryIndex.ts        table files (index SQLite), doublons, erreurs de lots
     planService.ts         plan de renommage (planFiles)
     matchService.ts        recherche d'un nom de fichier chez les fournisseurs
-    analysisJob.ts         analyse en arrière-plan en mémoire (/api/analysis)
     stripBatch.ts          retrait de pistes en lot (un fichier à la fois)
     probeCache.ts          cache des sondes ffprobe (table probes)
     cleanIndex.ts          re-sonde d'un fichier avant retrait
@@ -59,12 +58,12 @@ scripts/build-sea.mjs      exécutable Node SEA
 
 1. `ProviderRegistry` (`createRegistry`), chaque fournisseur enveloppé dans `CachedProvider` si un cache existe.
 2. `LibraryIndex(cache.db)` : **sans cache, pas d'index** et toutes les routes `/api/index/*` répondent 503.
-3. `ProbeCache(cache?.db)` (base mémoire sans cache), `Indexer` (si index), `AnalysisJob`, `StripBatchJob`.
+3. `ProbeCache(cache?.db)` (base mémoire sans cache), `Indexer` (si index), `StripBatchJob`.
 4. Les routes, puis `indexer.schedule(SCAN_INTERVAL_MINUTES)`.
-5. Un hook `onClose` qui attend `indexer.stop()`, `analysis.shutdown()`, `stripBatch.shutdown()` avant `cache.close()`.
+5. Un hook `onClose` qui attend `indexer.stop()`, `stripBatch.shutdown()` avant `cache.close()`.
 6. `@fastify/static` sert `public/` (dossier à côté de `src/` ou `dist/`, ou `PUBLIC_DIR`). Absent : l'interface est désactivée (avertissement).
 
-Callback `onStripped(rel, size, mtimeMs)` : après chaque retrait réussi, met à jour `probes` (0 piste), les lignes de l'`AnalysisJob` et la ligne d'index (`restat`) sans re-scan.
+Callback `onStripped(rel, size, mtimeMs)` : après chaque retrait réussi, met à jour `probes` (0 piste) et la ligne d'index (`restat`) sans re-scan.
 
 ## Cœur (`src/core`)
 
@@ -133,7 +132,6 @@ Autres opérations de l'index : `forget(paths)` (après renommage), `restat` (ap
 ### Autres services
 
 - **`matchService.ts`** : `matchFilename` (parse, recherche, classement, détail d'épisode via `getEpisode` pour une série avec saison). Cache de recherche par run (`SearchCache`). `resolveOriginalLanguage` (VO d'un chemin, `null` si inconnue).
-- **`analysisJob.ts`** : analyse d'un dossier (`dir`) ou d'une liste (`paths`), en mémoire, un job à la fois, 100 000 lignes max, pages de 5000 (`nextSeq`). Perdue au redémarrage. Alimente `GET /api/analysis`.
 - **`stripBatch.ts`** : lot de retraits, séquentiel, annulable entre deux fichiers, état en mémoire ; les erreurs `strip` sont persistées dans `batch_errors`. Hook `prepare` = `refreshProbe` (`cleanIndex.ts`) : re-sonde un fichier si taille/date ont changé, si la sonde a plus de 7 jours (`PROBE_MAX_AGE_MS`) ou une autre version de détection.
 - **`probeCache.ts`** : table `probes(path, size, mtime, vfq_tracks, detection, original_language)`. Un fichier inchangé n'est pas re-sondé. Un retrait refusé (rien à retirer, ou plus d'audio après) compte 0.
 
@@ -148,7 +146,6 @@ Autres opérations de l'index : `forget(paths)` (après renommage), `restat` (ap
 | `DELETE /api/cache` | cache.ts | vide `api_cache` |
 | `GET /api/library?path=` | library.ts | contenu d'un dossier |
 | `GET /api/library/scan?path&cursor&limit` | library.ts | fichiers vidéo, paginé |
-| `POST /api/analysis`, `GET /api/analysis?after=`, `POST /api/analysis/stop` | analysis.ts | analyse en arrière-plan |
 | `POST /api/index/scan` | libraryIndex.ts | 202 `{ started }` ; corps optionnel `{ paths }` = scan ciblé (400 si un chemin est hors racine, absent ou non vidéo) |
 | `GET /api/index/status` | idem | compteurs par état, `clean`, `errors`, phase et progression |
 | `GET /api/index/items?state&cursor&limit&prefix?` | idem | page par état, `prefix` = dossier ou fichier |
@@ -193,7 +190,7 @@ Toutes les variables sont dans `.env.example` ; schéma et bornes dans `src/conf
 
 ## Tests (`tests/`)
 
-Une zone par fichier : `parser`, `corpus`, `namer`, `matcher`, `library`, `scanCursor`, `rename`, `media` (vrai ffmpeg), `vfq`, `languages`, `clean`, `indexer`, `duplicates`, `min-age`, `analysisJob`, `analysis-route`, `match-route`, `providers-route`, `cache-route`, `server`, `env`, `arcane`, `pipeline.integration` (disque et SQLite réels, faux fournisseurs) ; `tests/api/` par fournisseur (`tmdb`, `tvmaze`, `omdb`, `anidb`, `cached`, `registry`, `http`, `rateLimit`, `retryAfter`) ; `tests/mkv.ts` fabrique de petits MKV. Détails et procédure du corpus : `docs/TESTING.md`.
+Une zone par fichier : `parser`, `corpus`, `namer`, `matcher`, `library`, `scanCursor`, `rename`, `media` (vrai ffmpeg), `vfq`, `languages`, `clean`, `indexer`, `duplicates`, `min-age`, `folder-lock`, `match-route`, `providers-route`, `cache-route`, `server`, `env`, `arcane`, `pipeline.integration` (disque et SQLite réels, faux fournisseurs) ; `tests/api/` par fournisseur (`tmdb`, `tvmaze`, `omdb`, `anidb`, `cached`, `registry`, `http`, `rateLimit`, `retryAfter`) ; `tests/mkv.ts` fabrique de petits MKV. Détails et procédure du corpus : `docs/TESTING.md`.
 
 ## Pièges connus
 
@@ -201,7 +198,7 @@ Une zone par fichier : `parser`, `corpus`, `namer`, `matcher`, `library`, `scanC
 - **`DETECTION_VERSION`** : tout changement de `trackRemoval` doit l'incrémenter, sinon les anciennes sondes restent crues.
 - **Le choix des dossiers purge l'index** des fichiers hors sélection au scan suivant.
 - **`POST /api/rename/apply` et l'index** : les lignes touchées sont supprimées, pas mises à jour ; elles réapparaissent au scan suivant (rapide : un fichier renommé est vu comme nouveau, donc re-vérifié et re-sondé).
-- **État en mémoire** (perdu au redémarrage) : progression du scan et `lastError` de l'indexeur, `AnalysisJob`, `StripBatchJob`, santé des fournisseurs. Persistés : index, erreurs de lots, sondes, cache, quota OMDb, dossiers choisis.
+- **État en mémoire** (perdu au redémarrage) : progression du scan et `lastError` de l'indexeur, `StripBatchJob`, santé des fournisseurs. Persistés : index, erreurs de lots, sondes, cache, quota OMDb, dossiers choisis.
 - **Ne pas lancer deux retraits sur un même fichier** : refusé par 409 (`inProgress`).
 - **Fichier trop récent** : ni vérifié, ni renommé, ni retiré tant que `SCAN_MIN_AGE_MINUTES` n'est pas écoulé.
 - **Les tests de pistes** dépendent de `ffmpeg` ; sans lui ils sont ignorés et la couverture chute.

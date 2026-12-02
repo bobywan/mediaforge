@@ -13,7 +13,6 @@ import { LibraryPathError } from '../src/core/library.js';
 import * as probeModule from '../src/core/media/probe.js';
 import { DETECTION_VERSION, MediaToolError, probeTracks, type Track } from '../src/core/media/probe.js';
 import { planStrip, stripQuebecAudio, type StripResult } from '../src/core/media/strip.js';
-import { AnalysisJob } from '../src/server/analysisJob.js';
 import { buildApp } from '../src/server/app.js';
 import { LibraryIndex } from '../src/server/libraryIndex.js';
 import { ProbeCache } from '../src/server/probeCache.js';
@@ -47,9 +46,6 @@ const provider: MetadataProvider = {
   getEpisode: async (_sid, season, episode) => ({ season, episode, title: `Titre ${episode}` }),
 };
 
-const mkJob = (mediaRoot: string, probes = new ProbeCache(), log: { warn: (o: object, m?: string) => void } = { warn: () => {} }) =>
-  new AnalysisJob(new ProviderRegistry([provider]), { mediaRoot, maxScanDepth: 5, stripOtherLanguages: true }, log, probes);
-
 async function until<T>(read: () => Promise<T> | T, ok: (v: T) => boolean): Promise<T> {
   for (let i = 0; i < 400; i++) {
     const v = await read();
@@ -75,8 +71,6 @@ beforeAll(async () => {
     await writeFile(path.join(r, 'junk.mkv'), 'pas une video');
     await writeFile(path.join(r, 'notes.txt'), 'x');
   }
-  await mkdir(path.join(tmp, 'plain'));
-  for (const n of ['p1.mkv', 'p2.mkv', 'p3.mkv']) await writeFile(path.join(tmp, 'plain', n), 'x');
   await writeFile(path.join(tmp, 'secret.mkv'), 'x');
   await symlink(path.join(tmp, 'secret.mkv'), path.join(batchRoot, 'evasion.mkv'));
   if (hasFfmpeg) {
@@ -107,75 +101,30 @@ describe('MediaToolError.noop', () => {
   });
 });
 
-describe('détection VFQ dans l’analyse', () => {
-  it.skipIf(!hasFfmpeg)('expose vfq / vfqTracks / vfqError sans faire échouer le scan', async () => {
-    const job = mkJob(scanRoot);
-    job.start({ dir: '' });
-    await job.idle();
-    const snap = job.snapshot(0);
-    expect(snap).toMatchObject({ total: 3, done: 3, error: null, vfqUnavailable: null });
-    const by = Object.fromEntries(snap.items.map((i) => [i.path, i]));
-    expect(by['A.mkv']).toMatchObject({ vfq: true, vfqTracks: 1, vfqError: null });
-    expect(by['B.mkv']).toMatchObject({ vfq: false, vfqTracks: 0, vfqError: null });
-    expect(by['junk.mkv']).toMatchObject({ vfq: false, vfqTracks: 0, vfqError: 'Fichier illisible par ffprobe.' });
+describe.skipIf(!hasFfmpeg)('ProbeCache : comptage des pistes à retirer', () => {
+  const count = async (probes: ProbeCache, rel: string) => {
+    const abs = path.join(scanRoot, rel);
+    const { size, mtimeMs } = await stat(abs);
+    return probes.vfqTracks(rel, abs, size, mtimeMs);
+  };
+
+  it('compte les pistes VFQ ; fichier illisible : erreur, jamais mémorisée', async () => {
+    const probes = new ProbeCache();
+    expect(await count(probes, 'A.mkv')).toBe(1);
+    expect(await count(probes, 'B.mkv')).toBe(0);
+    await expect(count(probes, 'junk.mkv')).rejects.toThrow('Fichier illisible par ffprobe.');
   });
 
-  it.skipIf(!hasFfmpeg)('cache de sonde : fichier inchangé non re-sondé (même après redémarrage), fichier modifié re-sondé', async () => {
+  it('fichier inchangé non re-sondé (même après redémarrage), fichier modifié re-sondé', async () => {
     const db = new DatabaseSync(':memory:');
-    const run = async (probes: ProbeCache) => {
-      const job = mkJob(scanRoot, probes);
-      job.start({ dir: '' });
-      await job.idle();
-      return Object.fromEntries(job.snapshot(0).items.map((i) => [i.path, i]));
-    };
-    const first = await run(new ProbeCache(db));
-    expect(probeSpy).toHaveBeenCalledTimes(3);
-    probeSpy.mockClear();
-    // Nouvelle instance sur la même base = redémarrage : seul le fichier illisible (échec jamais mémorisé) est re-sondé.
-    const second = await run(new ProbeCache(db));
+    await count(new ProbeCache(db), 'B.mkv');
     expect(probeSpy).toHaveBeenCalledTimes(1);
-    expect(second['A.mkv']).toMatchObject({ vfq: true, vfqTracks: 1 });
-    expect(second['B.mkv']).toMatchObject({ vfq: false });
-    expect(first['A.mkv']!.vfq).toBe(true);
-
-    await copyFile(withVfq(), path.join(scanRoot, 'B.mkv')); // modifié : nouvelle taille et date
     probeSpy.mockClear();
-    const third = await run(new ProbeCache(db));
-    expect(probeSpy.mock.calls.map((c) => path.basename(c[0])).sort()).toEqual(['B.mkv', 'junk.mkv']);
-    expect(third['B.mkv']).toMatchObject({ vfq: true, vfqTracks: 1 });
-  });
-
-  it('chemin non vidéo ou introuvable : pas de sonde, pas d’erreur', async () => {
-    const job = mkJob(scanRoot);
-    job.start({ paths: ['notes.txt', 'ghost.mkv'] });
-    await job.idle();
-    expect(job.snapshot(0).items).toEqual([
-      expect.objectContaining({ path: 'notes.txt', vfq: false, vfqTracks: 0, vfqError: null }),
-      expect.objectContaining({ path: 'ghost.mkv', vfq: false, vfqTracks: 0, vfqError: null }),
-    ]);
+    expect(await count(new ProbeCache(db), 'B.mkv')).toBe(0); // nouvelle instance sur la même base = redémarrage
     expect(probeSpy).not.toHaveBeenCalled();
-  });
-
-  it('ffprobe absent : le scan continue, signalé une seule fois, sans erreur par fichier', async () => {
-    const warn = vi.fn();
-    const job = mkJob(path.join(tmp, 'plain'), new ProbeCache(), { warn });
-    vi.stubEnv('PATH', '/nonexistent');
-    try {
-      job.start({ dir: '' });
-      await job.idle();
-    } finally {
-      vi.unstubAllEnvs();
-    }
-    const snap = job.snapshot(0);
-    expect(snap).toMatchObject({ total: snap.items.length, done: snap.items.length, error: null, vfqUnavailable: expect.stringContaining('ffprobe') });
-    expect(snap.items).toHaveLength(3);
-    expect(snap.items.every((i) => !i.vfq && i.vfqError === null)).toBe(true);
-    expect(warn.mock.calls.filter(([, msg]) => String(msg).includes('VFQ'))).toHaveLength(1);
-    expect(probeSpy).toHaveBeenCalledTimes(1); // coupée après le premier échec
-    // Un nouveau job réessaie (ffprobe peut avoir été installé entre-temps).
-    job.start({ paths: ['ghost.mkv'] });
-    await job.idle();
-    expect(job.snapshot(0).vfqUnavailable).toBeNull();
+    await copyFile(withVfq(), path.join(scanRoot, 'B.mkv')); // modifié : nouvelle taille et date
+    expect(await count(new ProbeCache(db), 'B.mkv')).toBe(1);
+    expect(probeSpy).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -210,7 +159,7 @@ describe('version de détection du cache de sonde', () => {
   });
 });
 
-describe.skipIf(!hasFfmpeg)('fichier type Encanto : scan et lot', () => {
+describe.skipIf(!hasFfmpeg)('fichier type Encanto : comptage et lot', () => {
   let dir: string;
   beforeAll(async () => {
     dir = path.join(tmp, 'encanto');
@@ -218,22 +167,21 @@ describe.skipIf(!hasFfmpeg)('fichier type Encanto : scan et lot', () => {
     await copyFile(withoutVfq(), path.join(dir, 'Propre.mkv'));
   });
 
-  it('le scan compte audio VFQ + sous-titres VFQ + audiodescription', async () => {
-    const job = mkJob(dir);
-    job.start({ dir: '' });
-    await job.idle();
-    const by = Object.fromEntries(job.snapshot(0).items.map((i) => [i.path, i]));
-    expect(by['Encanto.mkv']).toMatchObject({ vfq: true, vfqTracks: 4, vfqError: null });
-    expect(by['Propre.mkv']).toMatchObject({ vfq: false, vfqTracks: 0 });
+  const count = async (d: string, rel: string) => {
+    const abs = path.join(d, rel);
+    const { size, mtimeMs } = await stat(abs);
+    return new ProbeCache().vfqTracks(rel, abs, size, mtimeMs);
+  };
+
+  it('compte audio VFQ + sous-titres VFQ + audiodescription', async () => {
+    expect(await count(dir, 'Encanto.mkv')).toBe(4);
+    expect(await count(dir, 'Propre.mkv')).toBe(0);
   });
 
   it('un fichier dont le retrait serait refusé (VFQ + audiodescription seuls) n’est pas « à nettoyer »', async () => {
     const refused = path.join(tmp, 'refuse');
     await makeMultiMkv(path.join(refused, 'SansVO.mkv'), [{ language: 'fre', title: 'Français (VFQ)', disposition: 'default' }, { language: 'eng', disposition: 'visual_impaired' }], [{ language: 'fre', title: 'Français (VFQ)' }]);
-    const job = mkJob(refused);
-    job.start({ dir: '' });
-    await job.idle();
-    expect(job.snapshot(0).items[0]).toMatchObject({ path: 'SansVO.mkv', vfq: false, vfqTracks: 0, vfqError: null });
+    expect(await count(refused, 'SansVO.mkv')).toBe(0);
   });
 
   it('lot réel : le fichier est nettoyé, le propre est ignoré, la VFF et la VO restent', async () => {
@@ -244,10 +192,7 @@ describe.skipIf(!hasFfmpeg)('fichier type Encanto : scan et lot', () => {
     expect(snap.items.map((i) => i.status)).toEqual(['ok', 'skipped']);
     const tracks = (await probeTracks(path.join(dir, 'Encanto.mkv'))).tracks;
     expect(tracks.filter((x) => x.type !== 'video').map((x) => x.title)).toEqual(['Français (VFF)', 'English', 'Français (VFF)', 'Français Forcé (VFF)']);
-    const job = mkJob(dir);
-    job.start({ dir: '' });
-    await job.idle();
-    expect(job.snapshot(0).items.every((i) => !i.vfq)).toBe(true);
+    expect(await count(dir, 'Encanto.mkv')).toBe(0);
   });
 });
 
@@ -386,17 +331,17 @@ describe('routes /api/media/strip-quebec/batch', () => {
     }
   });
 
-  it.skipIf(!hasFfmpeg)('lot réel : ok / skipped (sans VFQ) / error (illisible) / skipped (trop récent), puis vfq repasse à false partout', async () => {
-    const analysis = async () => {
-      expect((await app.inject({ method: 'POST', url: '/api/analysis', payload: { dir: '' } })).statusCode).toBe(202);
-      const s = await until(async () => (await app.inject({ method: 'GET', url: '/api/analysis' })).json(), (b) => !b.running);
-      return Object.fromEntries(s.items.map((i: { path: string }) => [i.path, i]));
-    };
-    const before = await analysis();
-    expect(before['Films/Movie.mkv']).toMatchObject({ vfq: true, vfqTracks: 1 });
-    expect(before['Films/Fresh.mkv']).toMatchObject({ vfq: true });
-    expect(before['Films/NoVfq.mkv']).toMatchObject({ vfq: false });
-    expect(before['Films/junk.mkv']).toMatchObject({ vfq: false, vfqError: expect.any(String) });
+  // Sonde mémorisée (partagée avec l'index dans cache.db) d'un fichier de batchRoot, lue sans re-sondage.
+  const probesRow = (rel: string) => cache.db.prepare('SELECT size, mtime, vfq_tracks FROM probes WHERE path = ?').get(rel);
+  const seedProbe = async (rel: string) => {
+    const abs = path.join(batchRoot, rel);
+    const { size, mtimeMs } = await stat(abs);
+    expect(await new ProbeCache(cache.db).vfqTracks(rel, abs, size, mtimeMs)).toBe(1);
+  };
+
+  it.skipIf(!hasFfmpeg)('lot réel : ok / skipped (sans VFQ) / error (illisible) / skipped (trop récent), puis sonde et index à jour sans re-scan', async () => {
+    await seedProbe('Films/Movie.mkv');
+    await seedProbe('Films/Fresh.mkv');
     // Ligne d'index déjà vérifiée pour Movie : elle doit suivre la nouvelle taille sans repasser pending.
     cache.db.prepare("INSERT INTO files (path, size, mtime, state) VALUES ('Films/Movie.mkv', 1, 1, 'ok')").run();
     const sizeBefore = (await stat(path.join(batchRoot, 'Films', 'Movie.mkv'))).size;
@@ -410,31 +355,26 @@ describe('routes /api/media/strip-quebec/batch', () => {
     expect(end.bytesSaved).toBe(end.items[0].bytesBefore - end.items[0].bytesAfter);
     expect(end.items[1].error).toMatch(/rien à retirer/);
     expect(end.items[3].error).toMatch(/moins de 10 min/);
-    const after = (await stat(path.join(batchRoot, 'Films', 'Movie.mkv')));
+    const after = await stat(path.join(batchRoot, 'Films', 'Movie.mkv'));
     expect(after.size).toBe(end.items[0].bytesAfter);
 
-    // Sans nouveau scan : la ligne d'analyse et l'index sont déjà à jour.
-    const rows = Object.fromEntries(((await app.inject({ method: 'GET', url: '/api/analysis' })).json().items as { path: string }[]).map((i) => [i.path, i]));
-    expect(rows['Films/Movie.mkv']).toMatchObject({ vfq: false, vfqTracks: 0, vfqError: null, size: after.size });
-    expect(rows['Films/Fresh.mkv']).toMatchObject({ vfq: true });
+    expect(probesRow('Films/Movie.mkv')).toMatchObject({ size: after.size, mtime: Math.floor(after.mtimeMs), vfq_tracks: 0 });
+    expect(probesRow('Films/Fresh.mkv')).toMatchObject({ vfq_tracks: 1 }); // refusé (trop récent) : inchangé
     expect(cache.db.prepare("SELECT size, state FROM files WHERE path = 'Films/Movie.mkv'").get()).toMatchObject({ size: after.size, state: 'ok' });
-
-    // Re-scan : Movie vient du cache de sonde mis à jour (seul le fichier illisible est re-sondé).
-    probeSpy.mockClear();
-    const again = await analysis();
-    expect(again['Films/Movie.mkv']).toMatchObject({ vfq: false });
-    expect(probeSpy.mock.calls.map((c) => path.basename(c[0]))).toEqual(['junk.mkv']);
   });
 
-  it.skipIf(!hasFfmpeg)('retrait unitaire (POST /api/media/strip-quebec) : dryRun ne touche pas aux caches, le vrai retrait met l’analyse à jour', async () => {
+  it.skipIf(!hasFfmpeg)('retrait unitaire (POST /api/media/strip-quebec) : dryRun ne touche pas aux caches, le vrai retrait met la sonde à jour', async () => {
     const file = path.join(batchRoot, 'Films', 'Fresh.mkv');
     const old = new Date(Date.now() - 3600_000);
     await utimes(file, old, old);
+    await seedProbe('Films/Fresh.mkv');
+    const seeded = probesRow('Films/Fresh.mkv');
     const dry = await app.inject({ method: 'POST', url: '/api/media/strip-quebec', payload: { path: 'Films/Fresh.mkv', dryRun: true } });
     expect(dry.statusCode).toBe(200);
-    expect(((await app.inject({ method: 'GET', url: '/api/analysis' })).json().items as { path: string; vfq: boolean }[]).find((i) => i.path === 'Films/Fresh.mkv')!.vfq).toBe(true);
+    expect(probesRow('Films/Fresh.mkv')).toEqual(seeded);
     const res = await app.inject({ method: 'POST', url: '/api/media/strip-quebec', payload: { path: 'Films/Fresh.mkv' } });
     expect(res.statusCode).toBe(200);
-    expect(((await app.inject({ method: 'GET', url: '/api/analysis' })).json().items as { path: string; vfq: boolean }[]).find((i) => i.path === 'Films/Fresh.mkv')!.vfq).toBe(false);
+    const after = await stat(file);
+    expect(probesRow('Films/Fresh.mkv')).toMatchObject({ size: after.size, mtime: Math.floor(after.mtimeMs), vfq_tracks: 0 });
   });
 });

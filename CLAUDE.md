@@ -14,7 +14,6 @@ Le scan et l'aperçu passent toujours par le mode auto (plus de choix global de 
 
 ## Code connu comme mort ou hérité
 
-- `server/analysisJob.ts` + `routes/analysis.ts` (`/api/analysis`) : non appelés par l'interface (seulement `scripts/smoke.mjs`).
 - `/api/parse`, `/api/library/scan` : non appelés par l'interface.
 - Noms `vfq` / `strip-quebec` / `quebec` : historiques, désignent toutes les pistes à retirer.
 

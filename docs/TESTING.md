@@ -25,7 +25,7 @@ Chaque bug de prod du parseur devient un cas. La procédure est en en-tête de `
 
 ## Smoke test
 
-`npm run smoke -- [baseUrl] [--wait=5]` (défaut `http://localhost:3010`). Lit `/api/health`, `/api/providers`, `/api/index/status` (deux échantillons si un run est en cours) et `/api/analysis`.
+`npm run smoke -- [baseUrl] [--wait=5]` (défaut `http://localhost:3010`). Lit `/api/health`, `/api/providers`et `/api/index/status` (deux échantillons si un run est en cours).
 Code de sortie 1 si un contrôle critique échoue (service injoignable, aucun fournisseur configuré, index indisponible). Les `WARN` (erreur récente, fournisseur jamais OK, scan ancien, pas de progrès) ne font pas échouer. `OLD` signale un champ absent d'une ancienne version.
 
 ## Ce que la CI exige

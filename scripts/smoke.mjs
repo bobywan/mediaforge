@@ -80,10 +80,6 @@ else {
   }
 }
 
-// 4. analyse : un seul appel, `after` très grand pour ne pas ramener les items
-const an = await get('/api/analysis?after=999999999');
-if (an.status !== 200 || typeof an.json?.running !== 'boolean') say('FAIL', `analysis : ${an.error ?? `HTTP ${an.status}`}`);
-else say('OK', `analysis : running=${an.json.running}, ${an.json.done}/${an.json.total}${an.json.error ? `, erreur : ${an.json.error}` : ''}`);
 
 console.log(failed ? `\nECHEC : ${failed} contrôle(s) critique(s)` : '\nOK : aucun contrôle critique en échec');
 process.exit(failed ? 1 : 0);

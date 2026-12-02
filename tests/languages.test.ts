@@ -9,7 +9,6 @@ import { ProviderRegistry } from '../src/api/registry.js';
 import { loadConfig } from '../src/config/env.js';
 import { DETECTION_VERSION, probeTracks, trackRemoval } from '../src/core/media/probe.js';
 import { stripQuebecAudio } from '../src/core/media/strip.js';
-import { AnalysisJob } from '../src/server/analysisJob.js';
 import { buildApp } from '../src/server/app.js';
 import { originalLanguageOf, resolveOriginalLanguage } from '../src/server/matchService.js';
 import { ProbeCache } from '../src/server/probeCache.js';
@@ -140,18 +139,6 @@ describe.skipIf(!hasFfmpeg)('fichier multilingue (ffmpeg)', () => {
     expect(await probes.vfqTracks('Film.2020.mkv', f, size, mtimeMs, 'en')).toBe(4);
     expect(await probes.vfqTracks('Film.2020.mkv', f, size, mtimeMs, null)).toBe(1);
     expect(await probes.vfqTracks('Film.2020.mkv', f, size, mtimeMs, 'en')).toBe(4);
-  });
-
-  it('analyse : la VO vient du match, expose originalLanguage et compte toutes les raisons', async () => {
-    const run = async (p: MetadataProvider, stripOtherLanguages = true) => {
-      const job = new AnalysisJob(new ProviderRegistry([p]), { mediaRoot: tmp, maxScanDepth: 3, stripOtherLanguages }, { warn: () => {} }, new ProbeCache());
-      job.start({ dir: '' });
-      await job.idle();
-      return job.snapshot(0).items[0];
-    };
-    expect(await run(provider('en'))).toMatchObject({ originalLanguage: 'en', vfq: true, vfqTracks: 4 });
-    expect(await run(provider())).toMatchObject({ originalLanguage: null, vfq: true, vfqTracks: 1 });
-    expect(await run(provider('en'), false)).toMatchObject({ originalLanguage: null, vfqTracks: 1 });
   });
 
   it('retrait : garde en + fr (VFF) et leurs sous-titres ; idempotent', async () => {
