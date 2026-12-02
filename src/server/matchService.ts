@@ -76,10 +76,11 @@ export async function matchFilename(
     }
     return pending;
   };
-  // Association choisie à la main : pas de recherche, confiance maximale.
+  // Association imposée : pas de recherche. Choix manuel = confiance maximale ; verrou de dossier = score de l'association d'origine.
   if (forced) {
     const query: SearchQuery = { title: forced.title, kind: parsed.kind, ...(forced.year ? { year: forced.year } : {}) };
-    return withEpisodes(registry, parsed, forced.provider, [{ ...forced, score: 1 }], log, false, requested === 'auto' ? query : undefined, cached);
+    const score = 'score' in forced && typeof forced.score === 'number' ? forced.score : 1;
+    return withEpisodes(registry, parsed, forced.provider, [{ ...forced, score }], log, false, requested === 'auto' ? query : undefined, cached);
   }
   const year = parsed.year ?? yearHint;
   let query: SearchQuery = { title: parsed.title, kind: parsed.kind, ...(year ? { year } : {}) };

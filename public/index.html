@@ -564,9 +564,7 @@
     <div class="two">
       <div class="card">
         <h2>Où chercher les titres</h2>
-        <p class="muted">« Automatique » convient presque toujours : MediaForge choisit tout seul le meilleur service (films, séries, animes). Ce choix sert au scan et à l'aperçu d'un renommage.</p>
-        <label class="sr" for="provider">Service de recherche</label>
-        <select id="provider"><option value="auto">Automatique</option></select>
+        <p class="muted">MediaForge choisit tout seul le service selon le type (films, séries, animes). Pour corriger un titre, utilise « Changer l'association » sur sa page : le choix vaut pour tout le dossier.</p>
         <ul id="provList" aria-label="État des services de recherche"></ul>
       </div>
       <div class="card">
@@ -776,7 +774,6 @@
     $('fatal').hidden = true;
     if (provFirst) {
       provFirst = false;
-      for (const p of r.data) $('provider').append(el('option', { value: p.id, textContent: p.label + (p.configured ? '' : ' (non configuré)'), disabled: !p.configured }));
       api('/api/health').then(async h => {
         if (!h.ok) return say($('ver'), '');
         const { version } = h.data;
@@ -1145,7 +1142,7 @@
 
   // ---- Fichiers glissés : restent côté navigateur (seul le nom part au serveur) ----
   async function testName(f) {
-    const r = await api('/api/match', 'POST', { filename: f.name, provider: $('provider').value });
+    const r = await api('/api/match', 'POST', { filename: f.name });
     const m = r.data.matches?.[0], ep = r.data.episodes?.[0];
     const text = r.ok ? (m ? `${m.score >= 0.6 ? '✓ Trouvé' : '! À vérifier'} : ${m.title}${m.year ? ` (${m.year})` : ''}${ep?.title ? ` — ${ep.title}` : ''}` : `? Introuvable${r.data.parsed?.title ? ` (titre lu : ${r.data.parsed.title})` : ''}`) : `✕ Erreur : ${r.error}`;
     $('dropRes').append(el('li', {}, el('span', { className: 'mono', textContent: f.name }), el('br'), text));
@@ -1436,7 +1433,7 @@
     let error = '';
     for (let i = 0; i < paths.length; i += PLAN_BATCH) {
       say(msg, `Préparation du renommage (${i} / ${paths.length})…`);
-      const r = await api('/api/rename/plan', 'POST', { files: paths.slice(i, i + PLAN_BATCH), provider: $('provider').value });
+      const r = await api('/api/rename/plan', 'POST', { files: paths.slice(i, i + PLAN_BATCH) });
       if (!r.ok) { error = r.error; break; }
       items.push(...r.data.items);
     }
@@ -1587,7 +1584,7 @@
   async function searchCandidates(filename) {
     const tok = ++mTok;
     $('matchCards').replaceChildren(); setMatchBusy('Recherche en cours…');
-    const r = await api('/api/match', 'POST', { filename, provider: $('provider').value });
+    const r = await api('/api/match', 'POST', { filename });
     if (tok !== mTok) return;
     setMatchBusy(null);
     if (!r.ok) { say($('matchMsg'), '✕ Recherche impossible : ' + r.error); return; }
@@ -1626,7 +1623,7 @@
     setMatchBusy('Association en cours…', true);
     const items = [];
     for (let i = 0; i < mFiles.length; i += PLAN_BATCH) {
-      const r = await api('/api/rename/plan', 'POST', { files: mFiles.slice(i, i + PLAN_BATCH), provider: $('provider').value, choice });
+      const r = await api('/api/rename/plan', 'POST', { files: mFiles.slice(i, i + PLAN_BATCH), choice });
       if (!r.ok) { setMatchBusy(null); say($('matchMsg'), '✕ Association impossible : ' + r.error); return; }
       items.push(...r.data.items);
     }

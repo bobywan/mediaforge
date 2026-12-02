@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { cardFolder, type LibraryEntry } from '../core/library.js';
+import type { ScoredMatch } from '../core/matcher.js';
 import { DETECTION_VERSION } from '../core/media/probe.js';
 import { VIDEO_EXTENSIONS } from '../core/parser/patterns.js';
 import { REVIEW_THRESHOLD, type PlanItem } from './planService.js';
@@ -247,6 +248,31 @@ export class LibraryIndex {
         return m.provider === provider && m.id === id && cardFolder(r.path).folder === folder; // `folder` doit être une carte, pas une bibliothèque
       })
       .map((r) => ({ path: r.path, size: r.size, state: r.state, destination: r.destination, tracks: r.tracks }));
+  }
+
+  /**
+   * Association de série la plus fréquente des fichiers déjà vérifiés d'une carte (score >= seuil) : le verrou qui évite
+   * que deux épisodes d'un même dossier soient associés à des séries différentes. À égalité, la première par chemin.
+   */
+  folderMatch(folder: string): ScoredMatch | undefined {
+    const { sql, args } = scopeSql(folder);
+    const rows = this.db
+      .prepare(`SELECT path, match_json FROM files WHERE match_json IS NOT NULL AND state IN ('ok', 'to_rename', 'conflict', 'duplicate')${sql} ORDER BY path`)
+      .all(...args) as unknown as Pick<Row, 'path' | 'match_json'>[];
+    const counts = new Map<string, { match: NonNullable<PlanItem['match']>; n: number }>();
+    for (const r of rows) {
+      const m = JSON.parse(r.match_json!) as NonNullable<PlanItem['match']>;
+      if (m.type !== 'series' || m.score < REVIEW_THRESHOLD || cardFolder(r.path).folder !== folder) continue;
+      const key = `${m.provider}\0${m.id}`;
+      const c = counts.get(key);
+      if (c) c.n++;
+      else counts.set(key, { match: m, n: 1 });
+    }
+    let best: { match: NonNullable<PlanItem['match']>; n: number } | undefined;
+    for (const c of counts.values()) if (!best || c.n > best.n) best = c; // Map garde l'ordre d'insertion = ordre des chemins
+    if (!best) return undefined;
+    const { provider, id, title, year, score } = best.match;
+    return { provider, id, title, ...(year !== undefined ? { year } : {}), type: 'series', score };
   }
 
   /** Association choisie à la main : remplace le verdict des fichiers déjà indexés (hors ignorés), même s'ils ne sont plus `pending`. */

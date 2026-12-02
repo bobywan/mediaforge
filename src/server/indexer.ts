@@ -166,7 +166,7 @@ export class Indexer {
     while (!this.stopped) {
       const todo = this.index.pending(config.scanBatch, maxMtime, within);
       if (todo.length === 0) return;
-      const { items, transient } = await planFiles(this.registry, config, todo, 'auto', this.log);
+      const { items, transient } = await planFiles(this.registry, config, todo, 'auto', this.log, undefined, (f) => this.index.folderMatch(f));
       const results = new Map<string, IndexResult>();
       for (const item of items) if (!transient.has(item)) results.set(item.source, toResult(item));
       this.index.resolve(results, fmt);

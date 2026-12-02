@@ -3,6 +3,7 @@ import type { MediaMatch, ProviderId } from '../api/provider.js';
 import type { ProviderRegistry } from '../api/registry.js';
 import type { Config } from '../config/env.js';
 import { cardFolder, LibraryPathError } from '../core/library.js';
+import type { ScoredMatch } from '../core/matcher.js';
 import { buildDestination } from '../core/namer.js';
 import { parseFilename } from '../core/parser/parseFilename.js';
 import { pathExists, resolveNewPath } from '../core/rename.js';
@@ -141,9 +142,38 @@ export async function planFiles(
   requested: string,
   log: Logger,
   forced?: MediaMatch,
+  /** Association de série déjà connue d'une carte (index) : verrou de départ, évite de re-chercher la série pour chaque épisode. */
+  lockOf?: (folder: string) => ScoredMatch | undefined,
 ): Promise<{ items: PlanItem[]; transient: Set<PlanItem> }> {
   const cache: SearchCache = new Map();
-  const planned = await mapLimit(files, CONCURRENCY, (source) => planOne(registry, config, source, requested, log, cache, forced));
+  const planned = new Array<{ item: PlanItem; transient: boolean }>(files.length);
+  const plan = async (i: number, force?: MediaMatch): Promise<void> => {
+    planned[i] = await planOne(registry, config, files[i] as string, requested, log, cache, force);
+  };
+  if (forced || requested !== 'auto') {
+    await mapLimit(files.map((_, i) => i), CONCURRENCY, (i) => plan(i, forced));
+  } else {
+    // Les épisodes d'une même carte partagent la série du premier plan fiable : sinon deux épisodes d'un dossier pourraient finir sous deux séries.
+    const cards = new Map<string, number[]>();
+    const loose: number[][] = []; // fichiers directement dans une bibliothèque : pas de carte, pas de verrou
+    files.forEach((f, i) => {
+      const { folder } = cardFolder(f);
+      if (folder === f) loose.push([i]);
+      else cards.set(folder, [...(cards.get(folder) ?? []), i]);
+    });
+    await mapLimit([...loose.map((idx) => ({ folder: undefined, idx })), ...[...cards].map(([folder, idx]) => ({ folder, idx }))], CONCURRENCY, async ({ folder, idx }) => {
+      let lock = folder === undefined ? undefined : lockOf?.(folder);
+      const rest = [...idx];
+      while (!lock && rest.length > 0) {
+        const i = rest.shift() as number;
+        await plan(i);
+        const { item, transient } = planned[i] as (typeof planned)[number];
+        // Une renumérotation est plafonnée sous le seuil : elle ne verrouille jamais.
+        if (folder !== undefined && !transient && item.match?.type === 'series' && item.match.score >= REVIEW_THRESHOLD) lock = { ...item.match, type: 'series' };
+      }
+      await mapLimit(rest, CONCURRENCY, (i) => plan(i, lock && parseFilename(path.posix.basename(files[i] as string)).episodes.length > 0 ? lock : undefined));
+    });
+  }
   const items = planned.map((p) => p.item);
   await detectConflicts(config, items);
   return { items, transient: new Set(planned.filter((p) => p.transient).map((p) => p.item)) };

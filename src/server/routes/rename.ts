@@ -38,7 +38,7 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
       },
     },
     async (request) => {
-      const { items, transient } = await planFiles(registry, config, request.body.files, request.body.provider ?? 'auto', request.log, request.body.choice);
+      const { items, transient } = await planFiles(registry, config, request.body.files, request.body.provider ?? 'auto', request.log, request.body.choice, index ? (f) => index.folderMatch(f) : undefined);
       if (request.body.choice && index) {
         try {
           // L'association choisie survit au rechargement de la liste et aux scans suivants (tant que le fichier ne change pas).
