@@ -25,6 +25,10 @@ npm-debug.log*
 # Tests
 coverage/
 
+# Fichiers locaux : brouillons, maquettes, mémoire des agents Claude
+tmp/
+.claude/
+
 # Système / éditeurs
 .DS_Store
 ._*
