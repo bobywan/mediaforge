@@ -80,7 +80,7 @@ Voir `docs/portainer.md` pour le déploiement pas à pas sur Portainer.
 
 ## Renommage
 
-L'interface propose un aperçu avant toute modification : choisis une liste issue du dernier scan, vérifie les destinations, coche ceux à renommer, puis « Appliquer ». Un bouton permet d'annuler le dernier renommage.
+L'interface propose un aperçu avant toute modification : choisis une liste issue du dernier scan, vérifie les destinations, coche ceux à renommer, puis « Appliquer ». Un bouton permet d'annuler le dernier renommage, même après un rechargement de la page ou un redémarrage (journal `last_rename` de la table `settings`, lu par `GET /api/rename/undo`).
 
 - Un fichier existant n'est jamais écrasé ; les destinations restent dans `MEDIA_ROOT`. Le renommage ne déplace plus le fichier : il garde son dossier et seul son nom change (le plan applique le dernier segment du gabarit au dossier d'origine).
 - Gabarits configurables : `MOVIE_FORMAT` et `EPISODE_FORMAT` (jetons `{title}` `{year}` `{season:2}` `{episode:2}` `{episodeTitle}`).

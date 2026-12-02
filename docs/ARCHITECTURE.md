@@ -160,7 +160,8 @@ Autres opérations de l'index : `forget(paths)` (après renommage), `restat` (ap
 | `POST /api/media/strip-quebec` | media.ts | retrait unitaire (`dryRun` possible) |
 | `POST /api/media/strip-quebec/batch`, `GET` idem, `POST .../cancel` | media.ts | retrait en lot (`paths`, ou `fromIndex` avec `prefix` optionnel) |
 | `POST /api/rename/plan` | rename.ts | `{ files, provider? }` (1 à 500 fichiers) |
-| `POST /api/rename/apply` | rename.ts | `{ operations: [{ from, to }] }` ; oublie les lignes d'index touchées, remplace les erreurs `rename` |
+| `POST /api/rename/apply` | rename.ts | `{ operations: [{ from, to }], undo? }` ; oublie les lignes d'index touchées, remplace les erreurs `rename`, tient le journal d'annulation (`settings.last_rename` : remplacé si au moins un renommage réussit ; avec `undo: true`, ne garde que les opérations en échec) |
+| `GET /api/rename/undo` | rename.ts | `{ operations }` : opérations qui annulent le dernier renommage (vide = rien à annuler) |
 
 Les noms `strip-quebec*` sont historiques (à l'origine seul l'audio VFQ était retiré) et conservés. Les POST sans corps utile (`/analysis/stop`, `/batch/cancel`, `/errors/dismiss`) vivent dans un contexte Fastify isolé qui ignore le corps, pour accepter `Content-Type: application/json` vide ; `/api/index/scan` y vit aussi mais lit un corps JSON optionnel (vide accepté, JSON invalide = 400). Les messages d'erreur ne contiennent jamais de chemin absolu du serveur.
 

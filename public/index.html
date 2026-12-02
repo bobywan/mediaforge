@@ -1417,11 +1417,14 @@
   const PLAN_BATCH = 200, APPLY_BATCH = 1000, IDX_PAGE = 1000; // limites techniques par appel (maximum de l'API pour IDX_PAGE) ; la liste affichée est toujours complète
   let lastApplied = [], lastPlan = [], indexState = null, idxLoad = 0, idxNext = null;
 
-  async function applyBatched(operations) {
+  // Le dernier renommage est gardé par le serveur : « Annuler » reste possible après un rechargement de la page.
+  api('/api/rename/undo').then(r => { if (r.ok && !lastApplied.length) { lastApplied = r.data.operations; undoBtn.hidden = !lastApplied.length; } });
+
+  async function applyBatched(operations, undo = false) {
     const results = [];
     for (let i = 0; i < operations.length; i += APPLY_BATCH) {
       say($('renameStatus'), `Renommage (${i} / ${operations.length})…`);
-      const r = await api('/api/rename/apply', 'POST', { operations: operations.slice(i, i + APPLY_BATCH) });
+      const r = await api('/api/rename/apply', 'POST', { operations: operations.slice(i, i + APPLY_BATCH), ...(undo ? { undo } : {}) });
       if (!r.ok) return { results, error: r.error };
       results.push(...r.data.results);
     }
@@ -1975,7 +1978,7 @@
     if (!lastApplied.length) return;
     const ok = await ask({ title: 'Annuler le dernier renommage ?', body: [`${plural(lastApplied.length, 'fichier retrouvera', 'fichiers retrouveront')} son nom et son emplacement d'origine.`], ok: 'Oui, annuler le renommage' });
     if (!ok) return;
-    const { results, error } = await applyBatched(lastApplied);
+    const { results, error } = await applyBatched(lastApplied, true);
     const done = new Set(results.filter(r => r.status !== 'error').map(r => r.from));
     const left = lastApplied.filter(op => !done.has(op.from)); // en échec ou jamais envoyés
     const first = results.find(r => r.status === 'error');

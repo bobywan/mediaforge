@@ -101,13 +101,22 @@ export class LibraryIndex {
       kind TEXT NOT NULL, path TEXT NOT NULL, message TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, path))`);
   }
 
-  private getSetting(key: string): string[] | null {
+  private getSetting<T = string[]>(key: string): T | null {
     const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
-    return row ? (JSON.parse(row.value) as string[]) : null;
+    return row ? (JSON.parse(row.value) as T) : null;
   }
 
-  private setSetting(key: string, value: string[]): void {
+  private setSetting(key: string, value: unknown): void {
     this.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, JSON.stringify(value));
+  }
+
+  /** Opérations qui annulent le dernier renommage (survivent au rechargement de la page et au redémarrage) ; vide = rien à annuler. */
+  lastRename(): { from: string; to: string }[] {
+    return this.getSetting<{ from: string; to: string }[]>('last_rename') ?? [];
+  }
+
+  setLastRename(ops: { from: string; to: string }[]): void {
+    this.setSetting('last_rename', ops);
   }
 
   /** Dossiers choisis dans l'interface ; `null` = jamais choisi (la variable SCAN_FOLDERS s'applique). Liste vide = tout. */

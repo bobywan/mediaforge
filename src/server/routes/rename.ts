@@ -51,7 +51,10 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
     },
   );
 
-  app.post<{ Body: { operations: RenameOp[] } }>(
+  // Opérations qui annulent le dernier renommage : le bouton « Annuler » survit au rechargement de la page.
+  app.get('/api/rename/undo', async () => ({ operations: index?.lastRename() ?? [] }));
+
+  app.post<{ Body: { operations: RenameOp[]; undo?: boolean } }>(
     '/api/rename/apply',
     {
       schema: {
@@ -59,6 +62,8 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
           type: 'object',
           required: ['operations'],
           properties: {
+            // true : ces opérations annulent le dernier renommage ; le journal ne garde que celles restées en échec.
+            undo: { type: 'boolean' },
             operations: {
               type: 'array',
               minItems: 1,
@@ -85,6 +90,13 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
         index?.forget(done.flatMap((r) => [path.posix.normalize(r.from), path.posix.normalize(r.to)]));
         // Les erreurs du dernier lot remplacent les précédentes (un lot réussi les efface) : elles survivent au redémarrage, la section Renommer les relit.
         index?.replaceErrors('rename', results.filter((r) => r.status === 'error').map((r) => ({ path: r.from, message: r.error ?? 'Échec.' })));
+        // shortcut: un renommage envoyé en plusieurs requêtes (plus de 1000 fichiers) ne garde que la dernière dans le journal ; ajouter un mode « ajout » si besoin.
+        if (request.body.undo) {
+          const reverted = new Set(results.filter((r) => r.status !== 'error').map((r) => `${r.from}\0${r.to}`));
+          index?.setLastRename(index.lastRename().filter((op) => !reverted.has(`${op.from}\0${op.to}`)));
+        } else if (done.length > 0) {
+          index?.setLastRename(done.map((r) => ({ from: r.to, to: r.from })).reverse());
+        }
       } catch (err) {
         request.log.warn({ err }, "Index de la bibliothèque non mis à jour après renommage");
       }
