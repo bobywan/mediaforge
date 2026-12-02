@@ -66,7 +66,8 @@ async function planOne(
     id: best.id,
     title: best.title,
     ...(best.year !== undefined ? { year: best.year } : {}),
-    score: best.score,
+    // Une renumérotation reste « à vérifier » : l'index dérive ce statut du score.
+    score: outcome.renumbered ? Math.min(best.score, REVIEW_THRESHOLD - 0.01) : best.score,
     type: best.type,
   };
   const vo = config.stripOtherLanguages ? originalLanguageOf(outcome.matches) : null;
@@ -84,15 +85,15 @@ async function planOne(
       kind: isEpisode ? 'episode' : 'movie',
       title: best.title,
       year: best.year ?? parsed.year,
-      season: parsed.season,
+      season: outcome.renumbered ? outcome.episodes[0]?.season : parsed.season,
       part: parsed.part,
-      episodes: parsed.episodes,
+      episodes: outcome.renumbered ? outcome.episodes.map((e) => e.episode) : parsed.episodes,
       episodeTitle: outcome.episodes.map((e) => e.title).filter(Boolean).join(' & ') || undefined,
       extension: path.posix.extname(source),
     });
     // Le fichier reste dans son dossier : seul son nom change (pas de déplacement, donc pas de EXDEV entre volumes).
     destination = path.posix.join(path.posix.dirname(source), path.posix.basename(destination));
-    return { item: { source, status: best.score >= REVIEW_THRESHOLD ? 'ready' : 'review', destination, match, ...voField }, transient };
+    return { item: { source, status: match.score >= REVIEW_THRESHOLD ? 'ready' : 'review', destination, match, ...voField }, transient };
   } catch (err) {
     return { item: { source, status: 'error', match, ...voField, message: (err as Error).message }, transient };
   }

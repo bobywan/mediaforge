@@ -37,6 +37,8 @@ export interface MetadataProvider {
   supports(kind: MediaKind): boolean;
   search(query: SearchQuery): Promise<MediaMatch[]>;
   getEpisode?(seriesId: string, season: number, episode: number): Promise<EpisodeDetails | null>;
+  /** Tous les épisodes d'une saison : sert à retrouver par date un épisode que ce fournisseur numérote autrement. */
+  getSeason?(seriesId: string, season: number): Promise<EpisodeDetails[]>;
   /** État propre au fournisseur, exposé tel quel par GET /api/providers (ex. le dump AniDB). */
   details?(): Record<string, unknown>;
 }

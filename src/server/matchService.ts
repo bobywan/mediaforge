@@ -15,6 +15,8 @@ export interface MatchOutcome {
   matches: ScoredMatch[];
   episodes: EpisodeDetails[];
   error?: MatchError;
+  /** Présent si `episodes` porte une autre numérotation que le nom du fichier (celle du fournisseur retenu). */
+  renumbered?: true;
   /** Présent si un fournisseur a échoué de façon probablement passagère (résultat peut-être incomplet). */
   transient?: true;
 }
@@ -112,6 +114,7 @@ async function withEpisodes(
   const best = matches[0];
   const episodes: EpisodeDetails[] = [];
   let transient = failed;
+  let renumbered = false;
   // Un anime sans saison dans son nom est rangé en saison 1 (voir namer) : on cherche le titre au même endroit.
   const season = parsed.season ?? (parsed.kind === 'anime' ? 1 : undefined);
   if (best && best.type === 'series' && season !== undefined) {
@@ -120,6 +123,7 @@ async function withEpisodes(
     const seriesIds = new Map<ProviderId, string | undefined>();
     if (providerId) seriesIds.set(providerId, best.id);
 
+    let unknownToProvider = 0;
     for (const ep of parsed.episodes) {
       let found: EpisodeDetails | undefined;
       for (const p of provider ? [provider, ...others] : others) {
@@ -133,7 +137,10 @@ async function withEpisodes(
           }
           const id = seriesIds.get(p.id);
           const details = id === undefined ? null : await p.getEpisode(id, season, ep);
-          if (!details) continue;
+          if (!details) {
+            if (p === provider) unknownToProvider++;
+            continue;
+          }
           if (details.title && !PLACEHOLDER_TITLE.test(details.title)) {
             found = details;
             break;
@@ -147,8 +154,42 @@ async function withEpisodes(
       }
       if (found) episodes.push(found);
     }
+    // Saison que le fournisseur retenu ne connaît pas (TMDb : « Jujutsu Kaisen » tient en une saison) : on retrouve les épisodes par date.
+    if (season > 1 && provider?.getSeason && unknownToProvider > 0 && unknownToProvider === parsed.episodes.length && episodes.length === unknownToProvider) {
+      try {
+        const all = await provider.getSeason(best.id, 1);
+        const mapped = episodes.map((e) => sameAirDate(all, e)).filter((e) => e !== undefined);
+        if (mapped.length === episodes.length) {
+          episodes.splice(0, episodes.length, ...mapped);
+          renumbered = true;
+        }
+      } catch (err) {
+        transient = true;
+        log.warn({ err, provider: providerId }, 'Saison indisponible');
+      }
+    }
   }
-  return { parsed, provider: providerId, matches, episodes, ...(transient ? { transient: true as const } : {}) };
+  return {
+    parsed,
+    provider: providerId,
+    matches,
+    episodes,
+    ...(renumbered ? { renumbered: true as const } : {}),
+    ...(transient ? { transient: true as const } : {}),
+  };
+}
+
+/** L'unique épisode de `all` diffusé à la date de `wanted` (à un jour près : fuseaux horaires), avec son titre s'il en a un vrai. */
+function sameAirDate(all: EpisodeDetails[], wanted: EpisodeDetails): EpisodeDetails | undefined {
+  if (!wanted.airDate) return undefined;
+  const date = Date.parse(wanted.airDate);
+  const days = (e: EpisodeDetails) => Math.abs(Date.parse(e.airDate ?? '') - date) / 86_400_000;
+  let hits = all.filter((e) => days(e) === 0);
+  if (hits.length === 0) hits = all.filter((e) => days(e) <= 1);
+  const [hit] = hits;
+  if (!hit || hits.length > 1) return undefined;
+  const title = hit.title && !PLACEHOLDER_TITLE.test(hit.title) ? hit.title : wanted.title;
+  return { ...hit, ...(title ? { title } : {}) };
 }
 
 /** VO (ISO 639-1) du meilleur match qui en porte une ; `null` si inconnue (la détection par langue est alors coupée : jamais de retrait sur une VO incertaine). */

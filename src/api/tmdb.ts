@@ -92,6 +92,21 @@ export class TmdbProvider implements MetadataProvider {
     }
   }
 
+  async getSeason(seriesId: string, season: number): Promise<EpisodeDetails[]> {
+    try {
+      const data = await this.get<{ episodes?: TmdbEpisode[] }>(`/tv/${seriesId}/season/${season}`);
+      return (data.episodes ?? []).map((e) => ({
+        season: e.season_number,
+        episode: e.episode_number,
+        ...(e.name && { title: e.name }),
+        ...(e.air_date && { airDate: e.air_date }),
+      }));
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 404) return [];
+      throw err;
+    }
+  }
+
   private toMatch(r: TmdbResult, mediaType: string | undefined): MediaMatch | null {
     if (mediaType !== 'movie' && mediaType !== 'tv') return null;
     const isMovie = mediaType === 'movie';
