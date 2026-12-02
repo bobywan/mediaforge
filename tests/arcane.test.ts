@@ -35,7 +35,7 @@ async function tree(files: string[]): Promise<string> {
 /** `type` : ce que le fournisseur répond pour « Arcanes » ; jamais de `getEpisode` (aucun titre d'épisode). */
 const registry = (type: 'movie' | 'series') =>
   new ProviderRegistry(
-    (['tmdb', 'tvmaze', 'anidb', 'omdb'] as const).map(
+    (['tmdb', 'tvmaze'] as const).map(
       (id): MetadataProvider => ({
         id: id as ProviderId,
         label: id,

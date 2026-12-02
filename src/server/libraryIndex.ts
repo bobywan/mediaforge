@@ -99,6 +99,10 @@ export class LibraryIndex {
     // Dernières erreurs d'un lot (retrait ou renommage), conservées au redémarrage jusqu'à ce qu'un lot du même type les remplace ou qu'on les écarte.
     db.exec(`CREATE TABLE IF NOT EXISTS batch_errors (
       kind TEXT NOT NULL, path TEXT NOT NULL, message TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, path))`);
+    // OMDb et AniDB ont été retirés : leurs associations (même manuelles) repassent `pending` pour être re-vérifiées par TMDb/TVmaze,
+    // sinon le verrou de dossier (`folderMatch`) imposerait un fournisseur disparu. Sans effet une fois les lignes migrées.
+    db.exec(`UPDATE files SET state = 'pending', destination = NULL, match_json = NULL, message = NULL
+      WHERE state != 'ignored' AND CASE WHEN json_valid(match_json) THEN json_extract(match_json, '$.provider') END IN ('omdb', 'anidb')`);
   }
 
   private getSetting<T = string[]>(key: string): T | null {

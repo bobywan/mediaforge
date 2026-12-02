@@ -52,7 +52,7 @@ function setup() {
       return [hit];
     },
   });
-  const registry = new ProviderRegistry((['tmdb', 'tvmaze', 'anidb', 'omdb'] as const).map(make));
+  const registry = new ProviderRegistry((['tmdb', 'tvmaze'] as const).map(make));
   return { searched, registry };
 }
 

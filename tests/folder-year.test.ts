@@ -28,7 +28,7 @@ function registry(queries: SearchQuery[]): ProviderRegistry {
       ];
     },
   });
-  return new ProviderRegistry((['tmdb', 'tvmaze', 'anidb', 'omdb'] as const).map(make));
+  return new ProviderRegistry((['tmdb', 'tvmaze'] as const).map(make));
 }
 
 /** Comme TMDb : une recherche avec année ne renvoie que les séries de cette année. */
@@ -43,7 +43,7 @@ function strictRegistry(queries: SearchQuery[]): ProviderRegistry {
       return q.year && q.year !== 2009 ? [] : [{ provider: id, id: 's', title: 'Show', year: 2009, type: 'series' as const }];
     },
   });
-  return new ProviderRegistry((['tmdb', 'tvmaze', 'anidb', 'omdb'] as const).map(make));
+  return new ProviderRegistry((['tmdb', 'tvmaze'] as const).map(make));
 }
 
 describe("année du dossier fausse : une seule recherche de repli sans année", () => {

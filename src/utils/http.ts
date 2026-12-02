@@ -5,7 +5,7 @@ export class HttpError extends Error {
     message: string,
     readonly status: number,
     readonly url: string,
-    /** Début du corps de la réponse d'erreur (certaines API y détaillent la cause, ex. quota OMDb). */
+    /** Début du corps de la réponse d'erreur (certaines API y détaillent la cause, ex. quota dépassé). */
     readonly body = '',
   ) {
     super(message);

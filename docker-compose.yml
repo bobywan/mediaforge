@@ -18,10 +18,6 @@ services:
       TMDB_API_KEY: "${TMDB_API_KEY:-}"
       TMDB_READ_TOKEN: "${TMDB_READ_TOKEN:-}"
       TMDB_LANGUAGE: "${TMDB_LANGUAGE:-fr-FR}"
-      OMDB_API_KEY: "${OMDB_API_KEY:-}"
-      OMDB_DAILY_LIMIT: "${OMDB_DAILY_LIMIT:-1000}"
-      ANIDB_CLIENT: "${ANIDB_CLIENT:-}"
-      ANIDB_CLIENT_VERSION: "${ANIDB_CLIENT_VERSION:-1}"
       # Scan automatique toutes les heures par défaut (le code, lui, n'en lance aucun : 0). 0 = désactivé.
       SCAN_INTERVAL_MINUTES: "${SCAN_INTERVAL_MINUTES:-60}"
       SCAN_FOLDERS: "${SCAN_FOLDERS:-}"

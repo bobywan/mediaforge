@@ -40,7 +40,7 @@ beforeAll(async () => {
   await writeFile(path.join(root, 'vrac', 'a.mkv'), 'a');
   await writeFile(path.join(root, 'vrac', 'b.mkv'), 'b');
   await symlink(path.join(tmp, 'dehors'), path.join(root, 'lien'));
-  const registry = new ProviderRegistry(['tmdb', 'tvmaze', 'anidb', 'omdb'].map((i) => fake(i as ProviderId)));
+  const registry = new ProviderRegistry(['tmdb', 'tvmaze'].map((i) => fake(i as ProviderId)));
   app = await buildApp({ config: loadConfig({ LOG_LEVEL: 'silent', MEDIA_ROOT: root, SCAN_MIN_AGE_MINUTES: '0' }), registry });
 });
 afterAll(() => app.close());

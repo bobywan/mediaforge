@@ -18,7 +18,7 @@ afterAll(() => rm(tmp, { recursive: true, force: true }));
 
 const registry = () =>
   new ProviderRegistry(
-    (['tmdb', 'tvmaze', 'anidb', 'omdb'] as const).map(
+    (['tmdb', 'tvmaze'] as const).map(
       (id): MetadataProvider => ({
         id,
         label: id,

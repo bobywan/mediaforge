@@ -24,11 +24,6 @@ function setup(overrides: Partial<MetadataProvider> = {}) {
 }
 
 describe('CachedProvider', () => {
-  it('relaye details() du fournisseur enveloppé (et n\'en invente pas)', () => {
-    expect(setup().provider.details).toBeUndefined();
-    expect(setup({ details: () => ({ a: 1 }) }).provider.details?.()).toEqual({ a: 1 });
-  });
-
   it('ne rappelle pas le fournisseur sur un cache hit (clé normalisée)', async () => {
     const { provider, search } = setup();
     const first = await provider.search({ title: 'Arcane', kind: 'episode' });

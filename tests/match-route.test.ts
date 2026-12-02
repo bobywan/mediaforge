@@ -26,12 +26,7 @@ function fake(id: ProviderId, opts: { configured?: boolean; fail?: boolean; empt
 
 let app: FastifyInstance;
 beforeAll(async () => {
-  const registry = new ProviderRegistry([
-    fake('tmdb', { fail: true }),
-    fake('tvmaze'),
-    fake('anidb', { configured: false }),
-    fake('omdb', { empty: true }),
-  ]);
+  const registry = new ProviderRegistry([fake('tmdb', { fail: true }), fake('tvmaze')]);
   app = await buildApp({ config: loadConfig({ LOG_LEVEL: 'silent' }), registry });
 });
 afterAll(() => app.close());
@@ -45,8 +40,7 @@ describe('GET /api/poster', () => {
     expect((await get('provider=tvmaze&id=999&title=Heat')).json()).toEqual({ url: null });
   });
 
-  it('fournisseur non configuré ou en erreur : pas d’affiche, pas d’erreur', async () => {
-    expect((await get('provider=anidb&id=2&title=Heat')).json()).toEqual({ url: null });
+  it('fournisseur en erreur : pas d’affiche, pas d’erreur', async () => {
     expect((await get('provider=tmdb&id=2&title=Heat')).json()).toEqual({ url: null });
   });
 });
@@ -68,8 +62,8 @@ describe('POST /api/match', () => {
     expect(res.json().provider).toBe('tvmaze');
   });
 
-  it('fournisseur non configuré → 400', async () => {
-    const res = await post({ filename: 'x.S01E01.mkv', provider: 'anidb' });
+  it('fournisseur inconnu → 400', async () => {
+    const res = await post({ filename: 'x.S01E01.mkv', provider: 'inconnu' });
     expect(res.statusCode).toBe(400);
   });
 

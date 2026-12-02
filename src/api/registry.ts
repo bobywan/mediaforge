@@ -1,18 +1,16 @@
 import type { MediaKind } from '../core/types.js';
 import { createLimiter, MIN_INTERVAL_MS } from '../utils/rateLimit.js';
-import { AnidbProvider } from './anidb.js';
 import type { ApiCache } from './cache.js';
 import { CachedProvider } from './cached.js';
-import { OmdbProvider } from './omdb.js';
 import type { MediaMatch, MetadataProvider, ProviderId, SearchQuery } from './provider.js';
 import { TmdbProvider } from './tmdb.js';
 import { TvmazeProvider } from './tvmaze.js';
 
 /** Ordre de préférence du mode automatique, selon le type de média. */
 export const AUTO_ORDER: Record<MediaKind, ProviderId[]> = {
-  movie: ['tmdb', 'omdb'],
-  episode: ['tmdb', 'tvmaze', 'omdb'], // TMDb d'abord : titres d'épisodes dans TMDB_LANGUAGE ; TVmaze est en anglais seulement
-  anime: ['anidb', 'tmdb', 'tvmaze'],
+  movie: ['tmdb'],
+  episode: ['tmdb', 'tvmaze'], // TMDb d'abord : titres d'épisodes dans TMDB_LANGUAGE ; TVmaze est en anglais seulement
+  anime: ['tmdb', 'tvmaze'],
   unknown: ['tmdb', 'tvmaze'],
 };
 
@@ -20,12 +18,6 @@ export interface RegistryConfig {
   tmdbApiKey?: string | undefined;
   tmdbReadToken?: string | undefined;
   tmdbLanguage?: string | undefined;
-  omdbApiKey?: string | undefined;
-  omdbDailyLimit?: number | undefined;
-  anidbClient?: string | undefined;
-  anidbClientVersion?: string | undefined;
-  /** Dossier de données (celui du cache SQLite) ; AniDB y stocke son dump de titres. */
-  dataDir?: string | undefined;
 }
 
 /** Dernier état connu d'un fournisseur (en mémoire, remis à zéro au redémarrage). */
@@ -108,13 +100,6 @@ export function createRegistry(config: RegistryConfig = {}, cache?: ApiCache, lo
       limiter: limiter('tmdb'),
     }),
     new TvmazeProvider({ limiter: limiter('tvmaze') }),
-    new AnidbProvider({ client: config.anidbClient, clientVersion: config.anidbClientVersion, dataDir: config.dataDir }),
-    new OmdbProvider({
-      apiKey: config.omdbApiKey,
-      ...(config.omdbDailyLimit && { dailyLimit: config.omdbDailyLimit }),
-      db: cache?.db,
-      limiter: limiter('omdb'),
-    }),
   ];
   return new ProviderRegistry(
     cache

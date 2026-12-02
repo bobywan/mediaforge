@@ -12,7 +12,6 @@ export class CachedProvider implements MetadataProvider {
   readonly label: string;
   getEpisode?: (seriesId: string, season: number, episode: number) => Promise<EpisodeDetails | null>;
   getSeason?: (seriesId: string, season: number) => Promise<EpisodeDetails[]>;
-  details?: () => Record<string, unknown>;
   private readonly inflight = new Map<string, Promise<unknown>>();
 
   /** `variant` entre dans la clé quand un réglage change les réponses (ex. la langue TMDb). */
@@ -23,7 +22,6 @@ export class CachedProvider implements MetadataProvider {
   ) {
     this.id = inner.id;
     this.label = inner.label;
-    if (inner.details) this.details = inner.details.bind(inner);
     if (inner.getEpisode) {
       const getEpisode = inner.getEpisode.bind(inner);
       this.getEpisode = (seriesId, season, episode) =>

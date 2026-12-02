@@ -18,18 +18,10 @@ const down: MetadataProvider = {
     throw new Error('HTTP 502 sur api.tvmaze.com');
   },
 };
-const withDetails: MetadataProvider = {
-  id: 'anidb',
-  label: 'AniDB',
-  isConfigured: () => true,
-  supports: () => true,
-  search: async () => [],
-  details: () => ({ dumpPresent: false, dumpMtime: null, blockedUntil: 123, lastDownloadError: 'x' }),
-};
 
 describe('GET /api/providers', () => {
-  it('garde id/label/configured/kinds et ajoute lastError, lastErrorAt, lastOkAt, details', async () => {
-    const registry = new ProviderRegistry([down, withDetails]);
+  it('garde id/label/configured/kinds et ajoute lastError, lastErrorAt, lastOkAt', async () => {
+    const registry = new ProviderRegistry([down]);
     app = await buildApp({ config: loadConfig({ LOG_LEVEL: 'silent' }), registry });
     await matchFilename(registry, 'Show.S01E01.mkv', 'tvmaze'); // échec en mode explicite : mémorisé aussi
     const body = (await app.inject({ url: '/api/providers' })).json();
@@ -42,24 +34,8 @@ describe('GET /api/providers', () => {
         lastError: 'HTTP 502 sur api.tvmaze.com',
         lastErrorAt: expect.any(Number),
         lastOkAt: null,
-        details: null,
-      },
-      {
-        id: 'anidb',
-        label: 'AniDB',
-        configured: true,
-        kinds: ['movie', 'episode', 'anime', 'unknown'],
-        lastError: null,
-        lastErrorAt: null,
-        lastOkAt: null,
-        details: { dumpPresent: false, dumpMtime: null, blockedUntil: 123, lastDownloadError: 'x' },
       },
     ]);
   });
 
-  it('registre réel : AniDB expose l’état du dump dans details', async () => {
-    app = await buildApp({ config: loadConfig({ LOG_LEVEL: 'silent', ANIDB_CLIENT: 'c', DATA_DIR: '/nonexistent-mf' }) });
-    const anidb = (await app.inject({ url: '/api/providers' })).json().find((p: { id: string }) => p.id === 'anidb');
-    expect(anidb).toMatchObject({ configured: true, details: { dumpPresent: false, dumpMtime: null, blockedUntil: null } });
-  });
 });

@@ -41,7 +41,7 @@ async function tree(files: string[]): Promise<string> {
 /** Fournisseur qui reconnaît tout comme un film, avec une VO anglaise. */
 const registry = () =>
   new ProviderRegistry(
-    (['tmdb', 'tvmaze', 'anidb', 'omdb'] as const).map(
+    (['tmdb', 'tvmaze'] as const).map(
       (id): MetadataProvider => ({
         id: id as ProviderId,
         label: id,

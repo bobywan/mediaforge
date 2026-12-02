@@ -3,11 +3,9 @@ import type { ProviderId } from '../api/provider.js';
 /** Attend son tour ; résout quand l'appel peut partir. */
 export type Limiter = () => Promise<void>;
 
-/** Intervalle minimum entre deux appels, par fournisseur (AniDB bannit au-delà). */
+/** Intervalle minimum entre deux appels, par fournisseur (au-delà, les API risquent de répondre 429). */
 export const MIN_INTERVAL_MS: Record<ProviderId, number> = {
-  anidb: 2500,
   tmdb: 100,
-  omdb: 250,
   tvmaze: 100,
 };
 

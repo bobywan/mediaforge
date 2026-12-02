@@ -45,7 +45,7 @@ function fakeRegistry(probe: Probe): ProviderRegistry {
       return [hit];
     },
   });
-  return new ProviderRegistry((['tmdb', 'tvmaze', 'anidb', 'omdb'] as const).map(make));
+  return new ProviderRegistry((['tmdb', 'tvmaze'] as const).map(make));
 }
 
 async function tree(files: string[]): Promise<string> {
@@ -740,7 +740,7 @@ describe('API /api/index', () => {
     let entered!: () => void;
     const inSearch = new Promise<void>((r) => (entered = r));
     const slow = new ProviderRegistry(
-      (['tmdb', 'tvmaze', 'anidb', 'omdb'] as const).map((id) => ({
+      (['tmdb', 'tvmaze'] as const).map((id) => ({
         id,
         label: id,
         isConfigured: () => id === 'tmdb' || id === 'tvmaze',

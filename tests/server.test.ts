@@ -35,7 +35,7 @@ describe('API', () => {
   it('GET /api/providers liste les fournisseurs', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/providers' });
     const body = res.json<Array<{ id: string; configured: boolean }>>();
-    expect(body.map((p) => p.id)).toEqual(['tmdb', 'tvmaze', 'anidb', 'omdb']);
+    expect(body.map((p) => p.id)).toEqual(['tmdb', 'tvmaze']);
     expect(body.find((p) => p.id === 'tvmaze')?.configured).toBe(true);
   });
 

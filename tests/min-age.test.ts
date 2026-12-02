@@ -45,7 +45,7 @@ function registry(counter: { calls: number }): ProviderRegistry {
       return [{ provider: id, id: 'x1', title: q.title, type: 'movie', ...(q.year ? { year: q.year } : {}) } satisfies MediaMatch];
     },
   });
-  return new ProviderRegistry((['tmdb', 'tvmaze', 'anidb', 'omdb'] as const).map(make));
+  return new ProviderRegistry((['tmdb', 'tvmaze'] as const).map(make));
 }
 
 async function setup(files: Record<string, number>, env: Record<string, string> = {}) {

@@ -47,11 +47,6 @@ export async function buildApp({ config, registry, cache }: AppOptions): Promise
       tmdbApiKey: config.tmdbApiKey,
       tmdbReadToken: config.tmdbReadToken,
       tmdbLanguage: config.tmdbLanguage,
-      omdbApiKey: config.omdbApiKey,
-      omdbDailyLimit: config.omdbDailyLimit,
-      anidbClient: config.anidbClient,
-      anidbClientVersion: config.anidbClientVersion,
-      dataDir: config.dataDir,
     }, cache, app.log);
 
   registerHealthRoutes(app);

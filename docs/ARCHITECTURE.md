@@ -4,7 +4,7 @@ Carte du code pour ne pas avoir à relire les fichiers. À jour sur `main` au co
 
 ## En une page
 
-MediaForge est une application personnelle qui remplace FileBot : elle indexe une bibliothèque de vidéos, identifie chaque fichier auprès de TMDb / TVmaze / OMDb / AniDB, propose un nom propre, et retire les pistes audio et sous-titres inutiles (VFQ, audiodescription, autres langues) sans réencoder. **Rien n'est jamais renommé ni modifié automatiquement** : un scan ne fait que classer.
+MediaForge est une application personnelle qui remplace FileBot : elle indexe une bibliothèque de vidéos, identifie chaque fichier auprès de TMDb (référence) et TVmaze (secours), propose un nom propre, et retire les pistes audio et sous-titres inutiles (VFQ, audiodescription, autres langues) sans réencoder. **Rien n'est jamais renommé ni modifié automatiquement** : un scan ne fait que classer.
 
 - Stack : TypeScript ESM, Node ≥ 24 (`node:sqlite` natif, pas de dépendance SQLite), Fastify 5, Zod (config), Vitest. `.nvmrc` = `24`.
 - Un seul processus, un seul fichier SQLite (`DATA_DIR/mediaforge.db`), une interface web statique (`public/index.html`, un seul fichier, JS sans framework).
@@ -28,10 +28,9 @@ src/
     media/strip.ts         remux ffmpeg sans les pistes
   api/                     fournisseurs de métadonnées
     provider.ts            interface MetadataProvider, MediaMatch, erreurs
-    tmdb.ts tvmaze.ts omdb.ts anidb.ts
+    tmdb.ts tvmaze.ts
     registry.ts            ProviderRegistry, ordre du mode auto, santé
     cache.ts cached.ts     cache SQLite + décorateur CachedProvider
-    quota.ts               compteur quotidien (OMDb)
   server/                  Fastify et services
     app.ts                 assemblage (buildApp)
     indexer.ts             scan planifié : parcours, vérification, sonde
@@ -91,18 +90,17 @@ Une VFQ sans titre n'est jamais détectée (le code ISO ne distingue pas fr-CA d
 | --- | --- | --- |
 | `tmdb` | tous | clé v3 (`TMDB_API_KEY`) ou jeton v4 ; langue `TMDB_LANGUAGE` ; fournit `originalLanguage` et les titres d'épisodes ; `getEpisode` |
 | `tvmaze` | séries | sans clé, titres en anglais ; `getEpisode` |
-| `omdb` | films, séries | `OMDB_API_KEY` ; quota `OMDB_DAILY_LIMIT` par jour UTC (table `provider_quota`, non vidée par `DELETE /api/cache`) ; `isConfigured()` faux quand le quota est épuisé ; pas de `getEpisode` ; `retries: 0` |
-| `anidb` | anime | actif si `ANIDB_CLIENT` ; dump `anime-titles.dat.gz` dans `DATA_DIR`, 1 téléchargement par 24 h, échec mémorisé dans `anime-titles.dat.gz.failed` (6 h, 24 h sur 4xx) ; recherche linéaire ; `details()` exposé dans `/api/providers` |
 
-- **Mode auto** (`AUTO_ORDER` dans `registry.ts`) : film `tmdb, omdb` ; épisode `tmdb, tvmaze, omdb` ; anime `anidb, tmdb, tvmaze` ; inconnu `tmdb, tvmaze`. Le premier fournisseur configuré qui renvoie des résultats gagne ; une erreur passe au suivant mais est journalisée et visible (`lastError`) ; `failed = true` si aucun résultat et au moins une erreur (traité comme passager).
+- **Fournisseurs retirés (OMDb, AniDB)** : à l'ouverture, `LibraryIndex` remet à `pending` (destination, association et message vidés) les lignes `files` hors `ignored` dont `match_json.provider` vaut `omdb` ou `anidb`, y compris les associations manuelles : le prochain scan les re-vérifie par TMDb/TVmaze (sinon `folderMatch` imposerait un fournisseur disparu). Fichiers résiduels de `DATA_DIR`, supprimables à la main : `anime-titles.dat.gz*` et la table `provider_quota`. Les variables `OMDB_*` et `ANIDB_*` d'une ancienne `.env` sont ignorées (le schéma zod retire les clés inconnues).
+- **Mode auto** (`AUTO_ORDER` dans `registry.ts`) : film `tmdb` ; épisode, anime et inconnu `tmdb, tvmaze` (les animes passent par TMDb puis TVmaze). Le premier fournisseur configuré qui renvoie des résultats gagne ; une erreur passe au suivant mais est journalisée et visible (`lastError`) ; `failed = true` si aucun résultat et au moins une erreur (traité comme passager).
 - **Cache** (`CachedProvider`, table `api_cache`) : 30 jours, 24 h pour une réponse vide, jamais les erreurs ; clé = fournisseur + variante (TMDb : `<langue>+ol`) + paramètres ; requêtes identiques en vol dédupliquées.
-- **Débit** (`utils/rateLimit.ts`) : AniDB 2500 ms, OMDb 250 ms, TMDb et TVmaze 100 ms entre appels. `fetchJson` : timeout 10 s, 2 nouvelles tentatives, `Retry-After` sur 429 (30 s max).
+- **Débit** (`utils/rateLimit.ts`) : TMDb et TVmaze 100 ms entre appels. `fetchJson` : timeout 10 s, 2 nouvelles tentatives, `Retry-After` sur 429 (30 s max).
 
 ## Serveur (`src/server`)
 
 ### Index de la bibliothèque (`libraryIndex.ts`, `indexer.ts`)
 
-Table `files(path PK, size, mtime, state, destination, match_json, message, fmt_hash, checked_at, original_language, tracks_to_remove, probed_at, probe_detection)` ; index `files_state_path` et `files_clean` (partiel : `tracks_to_remove > 0`). Autres tables dans le même fichier : `settings(key, value)` (dossiers choisis, clé `scan_folders` ; bibliothèques affichées, clé `visible_libraries`), `batch_errors(kind, path, message, at)`, `probes`, `api_cache`, `provider_quota`. Les colonnes ajoutées après coup sont créées à l'ouverture (`EXTRA_COLUMNS`) : migration sans outil externe.
+Table `files(path PK, size, mtime, state, destination, match_json, message, fmt_hash, checked_at, original_language, tracks_to_remove, probed_at, probe_detection)` ; index `files_state_path` et `files_clean` (partiel : `tracks_to_remove > 0`). Autres tables dans le même fichier : `settings(key, value)` (dossiers choisis, clé `scan_folders` ; bibliothèques affichées, clé `visible_libraries`), `batch_errors(kind, path, message, at)`, `probes`, `api_cache`. Les colonnes ajoutées après coup sont créées à l'ouverture (`EXTRA_COLUMNS`) : migration sans outil externe.
 
 États : `pending`, `ok`, `to_rename`, `no_match`, `conflict`, `duplicate`, `ignored`.
 
@@ -191,7 +189,7 @@ Toutes les variables sont dans `.env.example` ; schéma et bornes dans `src/conf
 
 ## Tests (`tests/`)
 
-Une zone par fichier : `parser`, `corpus`, `namer`, `matcher`, `library`, `scanCursor`, `rename`, `media` (vrai ffmpeg), `vfq`, `languages`, `clean`, `indexer`, `duplicates`, `min-age`, `folder-lock`, `match-route`, `providers-route`, `cache-route`, `server`, `env`, `arcane`, `pipeline.integration` (disque et SQLite réels, faux fournisseurs) ; `tests/api/` par fournisseur (`tmdb`, `tvmaze`, `omdb`, `anidb`, `cached`, `registry`, `http`, `rateLimit`, `retryAfter`) ; `tests/mkv.ts` fabrique de petits MKV. Détails et procédure du corpus : `docs/TESTING.md`.
+Une zone par fichier : `parser`, `corpus`, `namer`, `matcher`, `library`, `scanCursor`, `rename`, `media` (vrai ffmpeg), `vfq`, `languages`, `clean`, `indexer`, `duplicates`, `min-age`, `folder-lock`, `match-route`, `providers-route`, `cache-route`, `server`, `env`, `arcane`, `pipeline.integration` (disque et SQLite réels, faux fournisseurs) ; `tests/api/` par fournisseur (`tmdb`, `tvmaze`, `cached`, `registry`, `http`, `rateLimit`, `retryAfter`) ; `tests/mkv.ts` fabrique de petits MKV. Détails et procédure du corpus : `docs/TESTING.md`.
 
 ## Pièges connus
 
@@ -199,7 +197,7 @@ Une zone par fichier : `parser`, `corpus`, `namer`, `matcher`, `library`, `scanC
 - **`DETECTION_VERSION`** : tout changement de `trackRemoval` doit l'incrémenter, sinon les anciennes sondes restent crues.
 - **Le choix des dossiers purge l'index** des fichiers hors sélection au scan suivant.
 - **`POST /api/rename/apply` et l'index** : les lignes touchées sont supprimées, pas mises à jour ; elles réapparaissent au scan suivant (rapide : un fichier renommé est vu comme nouveau, donc re-vérifié et re-sondé).
-- **État en mémoire** (perdu au redémarrage) : progression du scan et `lastError` de l'indexeur, `StripBatchJob`, santé des fournisseurs. Persistés : index, erreurs de lots, sondes, cache, quota OMDb, dossiers choisis.
+- **État en mémoire** (perdu au redémarrage) : progression du scan et `lastError` de l'indexeur, `StripBatchJob`, santé des fournisseurs. Persistés : index, erreurs de lots, sondes, cache, dossiers choisis.
 - **Ne pas lancer deux retraits sur un même fichier** : refusé par 409 (`inProgress`).
 - **Fichier trop récent** : ni vérifié, ni renommé, ni retiré tant que `SCAN_MIN_AGE_MINUTES` n'est pas écoulé.
 - **Les tests de pistes** dépendent de `ffmpeg` ; sans lui ils sont ignorés et la couverture chute.

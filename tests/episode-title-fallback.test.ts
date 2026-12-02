@@ -42,9 +42,9 @@ describe("repli pour le titre d'épisode", () => {
     expect(out.episodes).toEqual([]);
   });
 
-  it('anime sans saison : cherche en saison 1, même si le fournisseur retenu (AniDB) ne donne pas les épisodes', async () => {
-    const out = await run([fake('anidb'), fake('tmdb', titled('Ryomen Sukuna'))], '[Grp] Jujutsu Kaisen - 01.mkv');
-    expect(out.provider).toBe('anidb');
+  it('anime sans saison : cherche en saison 1, même si le fournisseur retenu (TMDb) ne donne pas les épisodes', async () => {
+    const out = await run([fake('tmdb'), fake('tvmaze', titled('Ryomen Sukuna'))], '[Grp] Jujutsu Kaisen - 01.mkv');
+    expect(out.provider).toBe('tmdb');
     expect(out.episodes).toEqual([{ season: 1, episode: 1, title: 'Ryomen Sukuna' }]);
   });
 });

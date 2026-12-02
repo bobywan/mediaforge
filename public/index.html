@@ -755,13 +755,9 @@
   function provRow(p) {
     const bad = p.configured && p.lastError && (p.lastErrorAt ?? 1) > (p.lastOkAt ?? 0);
     const [cls, state] = !p.configured ? ['warn', '– Non configuré'] : bad ? ['warn', '! Erreur récente'] : ['', '✓ Actif'];
-    const d = p.details ?? {};
     const info = !p.configured ? 'Il manque une clé d\'accès dans la configuration du serveur.'
       : bad ? `${p.lastError}${p.lastErrorAt ? ' (' + when(p.lastErrorAt) + ')' : ''}`
-      : [p.lastOkAt ? `Dernière réponse : ${when(p.lastOkAt)}` : 'Pas encore utilisé depuis le démarrage',
-        d.dumpPresent === false ? 'liste de titres pas encore téléchargée' : '',
-        d.blockedUntil ? `téléchargement suspendu jusqu'à ${when(d.blockedUntil)} (protection anti-bannissement)` : '',
-        d.lastDownloadError ? `dernier échec de téléchargement : ${d.lastDownloadError}` : ''].filter(Boolean).join(' · ');
+      : p.lastOkAt ? `Dernière réponse : ${when(p.lastOkAt)}` : 'Pas encore utilisé depuis le démarrage';
     const kinds = [...new Set((p.kinds ?? []).map(k => KIND_FR[k]).filter(Boolean))].join(', ');
     return el('li', { className: 'prov' }, el('span', { className: 'tile', ariaHidden: 'true', textContent: p.label.slice(0, 2).toUpperCase() }),
       el('div', { className: 'txt' }, el('b', { textContent: p.label }), el('div', { className: 'muted', textContent: [kinds, info].filter(Boolean).join(' · ') })),

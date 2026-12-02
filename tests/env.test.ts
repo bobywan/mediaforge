@@ -1,20 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config/env.js';
 
-describe('loadConfig : OMDB_DAILY_LIMIT', () => {
-  it('vaut 1000 par défaut, y compris pour une variable vide', () => {
-    expect(loadConfig({}).omdbDailyLimit).toBe(1000);
-    expect(loadConfig({ OMDB_DAILY_LIMIT: '' }).omdbDailyLimit).toBe(1000);
-  });
-
-  it('est réglable', () => {
-    expect(loadConfig({ OMDB_DAILY_LIMIT: '250' }).omdbDailyLimit).toBe(250);
-  });
-
-  it('refuse une valeur invalide', () => {
-    for (const bad of ['0', '-5', 'abc', '1.5']) {
-      expect(() => loadConfig({ OMDB_DAILY_LIMIT: bad })).toThrow(/OMDB_DAILY_LIMIT/);
-    }
+describe('loadConfig : anciennes variables', () => {
+  it('ignore celles des fournisseurs retirés (une vieille .env ne bloque pas le démarrage)', () => {
+    const env = { OMDB_API_KEY: 'k', OMDB_DAILY_LIMIT: 'abc', ANIDB_CLIENT: 'c', ANIDB_CLIENT_VERSION: '1' };
+    expect(() => loadConfig(env)).not.toThrow();
   });
 });
 
