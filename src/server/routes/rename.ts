@@ -40,8 +40,8 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
       const { items, transient } = await planFiles(registry, config, request.body.files, request.body.provider ?? 'auto', request.log, request.body.choice, index ? (f) => index.folderMatch(f) : undefined);
       if (request.body.choice && index) {
         try {
-          // L'association choisie survit au rechargement de la liste et aux scans suivants (tant que le fichier ne change pas).
-          index.setChoice(new Map(items.filter((i) => !transient.has(i)).map((i) => [i.source, toResult(i)])));
+          // L'association choisie survit au rechargement de la liste et aux scans suivants (mémorisée par chemin, voir `manual_matches`).
+          index.setChoice(new Map(items.filter((i) => !transient.has(i)).map((i) => [i.source, toResult(i)])), request.body.choice);
         } catch (err) {
           request.log.warn({ err }, "Index de la bibliothèque non mis à jour après choix d'association");
         }
@@ -87,6 +87,8 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
       try {
         // Les lignes d'index de la source et de la destination sont périmées : le prochain scan les re-vérifie.
         index?.forget(done.flatMap((r) => [path.posix.normalize(r.from), path.posix.normalize(r.to)]));
+        // Le choix manuel suit le fichier (annulation comprise) : la destination, re-scannée, n'est pas re-cherchée.
+        index?.moveChoices(done.map((r) => ({ from: path.posix.normalize(r.from), to: path.posix.normalize(r.to) })));
         // Les erreurs du dernier lot remplacent les précédentes (un lot réussi les efface) : elles survivent au redémarrage, la section Renommer les relit.
         index?.replaceErrors('rename', results.filter((r) => r.status === 'error').map((r) => ({ path: r.from, message: r.error ?? 'Échec.' })));
         // shortcut: un renommage envoyé en plusieurs requêtes (plus de 1000 fichiers) ne garde que la dernière dans le journal ; ajouter un mode « ajout » si besoin.

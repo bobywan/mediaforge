@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { stat } from 'node:fs/promises';
+import type { MediaMatch } from '../api/provider.js';
 import type { ProviderRegistry } from '../api/registry.js';
 import type { Config } from '../config/env.js';
 import { isVideo, LibraryPathError, listDirectory, resolveInRoot, scanVideos, type LibraryEntry } from '../core/library.js';
@@ -166,9 +167,26 @@ export class Indexer {
     while (!this.stopped) {
       const todo = this.index.pending(config.scanBatch, maxMtime, within);
       if (todo.length === 0) return;
-      const { items, transient } = await planFiles(this.registry, config, todo, 'auto', this.log, undefined, (f) => this.index.folderMatch(f));
+      // Les fichiers à association manuelle (mémorisée par chemin) sont planifiés avec leur choix, par choix identique, et priment sur le verrou de dossier ;
+      // les autres restent en mode auto.
+      const choices = this.index.choices(todo);
+      const batches = new Map<string, { choice: MediaMatch | undefined; files: string[] }>();
+      for (const f of todo) {
+        const choice = choices.get(f);
+        const key = choice ? JSON.stringify(choice) : '';
+        const batch = batches.get(key) ?? { choice, files: [] };
+        batch.files.push(f);
+        batches.set(key, batch);
+      }
       const results = new Map<string, IndexResult>();
-      for (const item of items) if (!transient.has(item)) results.set(item.source, toResult(item));
+      const transient = new Set<PlanItem>();
+      for (const { choice, files } of batches.values()) {
+        const planned = await planFiles(this.registry, config, files, 'auto', this.log, choice, choice ? undefined : (f) => this.index.folderMatch(f));
+        for (const item of planned.items) {
+          if (planned.transient.has(item)) transient.add(item);
+          else results.set(item.source, toResult(item));
+        }
+      }
       this.index.resolve(results, fmt);
       this.progress.done += results.size;
       this.progress.toVerify = Math.max(this.progress.toVerify, this.progress.done); // un doublon libéré peut s'ajouter en cours de route

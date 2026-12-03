@@ -10,7 +10,7 @@ Lire **`docs/ARCHITECTURE.md`** avant d'ouvrir le code : c'est la carte complèt
 4. `server/indexer.ts` : scan → `planFiles` par lots → `toResult` → états d'index (`ok`, `to_rename`, `no_match`, `conflict`, `duplicate`, `ignored`, `pending`).
 5. `core/rename.ts` `applyRenames` : seule écriture sur disque des renommages (jamais d'écrasement, jamais hors `MEDIA_ROOT`).
 
-Le scan et l'aperçu passent toujours par le mode auto (plus de choix global de fournisseur). Une correction se fait par « Changer l'association » (`choice` de `/api/rename/plan`, mémorisé via `setChoice`).
+Le scan et l'aperçu passent toujours par le mode auto (plus de choix global de fournisseur). Une correction se fait par « Changer l'association » (`choice` de `/api/rename/plan`, mémorisé via `setChoice`). Ce choix manuel est mémorisé par chemin (table `manual_matches`), suit les renommages (`moveChoices`) et prime au scan : l'indexeur planifie les fichiers `pending` qui en ont un avec ce choix, sans recherche ni verrou de dossier. Le champ de recherche de « Changer l'association » accepte aussi un lien de fiche TMDb/TVmaze (`POST /api/match/lookup`).
 
 ## Code connu comme mort ou hérité
 

@@ -84,4 +84,27 @@ describe('TmdbProvider', () => {
     const tmdb = new TmdbProvider({ apiKey: 'KEY', fetch });
     expect(await tmdb.getEpisode('1', 1, 99)).toBeNull();
   });
+
+  it('lit une fiche par id (film puis série) dans la langue configurée, et renvoie null sur 404', async () => {
+    const fetch = mockFetch([
+      { body: { id: 1352086, title: 'Les Duos impossibles', original_title: 'Duos', original_language: 'FR', release_date: '2025-01-01', poster_path: '/d.jpg' } },
+      { body: { id: 1399, name: 'Game of Thrones', first_air_date: '2011-04-17' } },
+      { status: 404, body: {} },
+    ]);
+    const tmdb = new TmdbProvider({ apiKey: 'KEY', language: 'fr-FR', fetch });
+
+    expect(await tmdb.getById('1352086', 'movie')).toMatchObject({ provider: 'tmdb', id: '1352086', title: 'Les Duos impossibles', type: 'movie', year: 2025, originalLanguage: 'fr' });
+    expect(await tmdb.getById('1399', 'series')).toMatchObject({ id: '1399', title: 'Game of Thrones', type: 'series', year: 2011 });
+    expect(await tmdb.getById('999999', 'movie')).toBeNull();
+
+    const urls = fetch.mock.calls.map((c) => new URL(String(c[0])));
+    expect(urls.map((u) => u.pathname)).toEqual(['/3/movie/1352086', '/3/tv/1399', '/3/movie/999999']);
+    expect(urls[0]?.searchParams.get('language')).toBe('fr-FR');
+  });
+
+  it('getById refuse un id non numérique sans appeler le réseau', async () => {
+    const fetch = mockFetch([]);
+    expect(await new TmdbProvider({ apiKey: 'KEY', fetch }).getById('../person/1', 'movie')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });

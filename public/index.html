@@ -649,7 +649,7 @@
 <dialog id="matchDlg" aria-labelledby="matchT">
   <h2 id="matchT">Association</h2>
   <p class="muted" id="matchSub"></p>
-  <form class="srch" id="matchForm"><input id="matchQ" type="search" aria-label="Chercher un autre titre" placeholder="Chercher un autre titre…"><button class="btn" type="submit">Chercher</button></form>
+  <form class="srch" id="matchForm"><input id="matchQ" type="search" aria-label="Chercher un titre ou coller un lien TMDb ou TVmaze" placeholder="Chercher un titre ou coller un lien TMDb/TVmaze…"><button class="btn" type="submit">Chercher</button></form>
   <div class="busy" id="matchBusy" hidden aria-hidden="true"><div class="pb ind"><i></i></div></div>
   <p id="matchMsg" role="status" aria-live="polite" class="muted"></p>
   <div class="cards" id="matchCards"></div>
@@ -1588,8 +1588,20 @@
     setMatchBusy(null);
     if (!r.ok) { say($('matchMsg'), '✕ Recherche impossible : ' + r.error); return; }
     const ms = r.data.matches.slice(0, 8);
-    say($('matchMsg'), ms.length ? `✓ ${plural(ms.length, 'résultat', 'résultats')} : choisis la bonne affiche.` : 'Aucun résultat. Essaie un autre titre.');
+    say($('matchMsg'), ms.length ? `✓ ${plural(ms.length, 'résultat', 'résultats')} : choisis la bonne affiche.` : 'Aucun résultat. Essaie un autre titre, ou colle le lien de la fiche TMDb ou TVmaze.');
     $('matchCards').replaceChildren(...ms.map(matchCard));
+  }
+
+  // Lien de fiche collé dans le champ : le serveur résout la fiche, on affiche l'unique carte.
+  async function lookupLink(url) {
+    const tok = ++mTok;
+    $('matchCards').replaceChildren(); setMatchBusy('Recherche de la fiche…');
+    const r = await api('/api/match/lookup', 'POST', { url });
+    if (tok !== mTok) return;
+    setMatchBusy(null);
+    if (!r.ok) { say($('matchMsg'), '✕ ' + r.error); return; }
+    say($('matchMsg'), '✓ Fiche trouvée : choisis-la pour l\'associer.');
+    $('matchCards').replaceChildren(matchCard(r.data.match));
   }
 
   // Fichiers sans correspondance : même fenêtre, champ de recherche prérempli avec le nom du fichier et mis au premier plan.
@@ -1782,7 +1794,7 @@
     searchCandidates(g.title);
   }
 
-  $('matchForm').onsubmit =e => { e.preventDefault(); const q = $('matchQ').value.trim(); if (q) searchCandidates(q); };
+  $('matchForm').onsubmit =e => { e.preventDefault(); const q = $('matchQ').value.trim(); if (q) (/^https?:\/\/|themoviedb\.org\/|tvmaze\.com\//i.test(q) ? lookupLink : searchCandidates)(q); };
   $('matchClose').onclick = () => mDlg.close();
 
   // ---- Page d'un titre : ses fichiers par saison (lus dans l'index) ; les pistes d'un fichier se lisent à la demande ----

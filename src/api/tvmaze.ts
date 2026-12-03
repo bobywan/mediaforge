@@ -57,6 +57,16 @@ export class TvmazeProvider implements MetadataProvider {
     return sameYear.length > 0 ? sameYear : matches;
   }
 
+  async getById(id: string, type: 'movie' | 'series'): Promise<MediaMatch | null> {
+    if (type === 'movie' || !/^\d+$/.test(id)) return null; // TVmaze n'a que des séries ; l'id entre dans le chemin de la requête
+    try {
+      return this.toMatch(await this.fetch<TvmazeShow>(`${this.baseUrl}/shows/${id}`));
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 404) return null;
+      throw err;
+    }
+  }
+
   async getEpisode(seriesId: string, season: number, episode: number): Promise<EpisodeDetails | null> {
     const url = `${this.baseUrl}/shows/${seriesId}/episodebynumber?season=${season}&number=${episode}`;
     try {

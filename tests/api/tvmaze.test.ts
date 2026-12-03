@@ -67,4 +67,32 @@ describe('TvmazeProvider', () => {
     const missing = mockFetch([{ status: 404, body: {} }]);
     expect(await new TvmazeProvider({ fetch: missing }).getEpisode('82', 1, 99)).toBeNull();
   });
+
+  it('lit une série par id, null sur 404 et pour un film', async () => {
+    const fetch = mockFetch([
+      { body: { id: 82, name: 'Game of Thrones', premiered: '2011-04-17', summary: '<p>Neuf <b>familles</b></p>', image: { medium: 'https://img/1.jpg' } } },
+      { status: 404, body: {} },
+    ]);
+    const tvmaze = new TvmazeProvider({ fetch });
+
+    expect(await tvmaze.getById('82', 'series')).toEqual({
+      provider: 'tvmaze',
+      id: '82',
+      title: 'Game of Thrones',
+      year: 2011,
+      type: 'series',
+      overview: 'Neuf familles',
+      posterUrl: 'https://img/1.jpg',
+    });
+    expect(String(fetch.mock.calls[0]?.[0])).toBe('https://api.tvmaze.com/shows/82');
+    expect(await tvmaze.getById('99999999', 'series')).toBeNull();
+    expect(await tvmaze.getById('82', 'movie')).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('getById refuse un id non numérique sans appeler le réseau', async () => {
+    const fetch = mockFetch([]);
+    expect(await new TvmazeProvider({ fetch }).getById('82/episodes', 'series')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });

@@ -36,6 +36,8 @@ export interface MetadataProvider {
   isConfigured(): boolean;
   supports(kind: MediaKind): boolean;
   search(query: SearchQuery): Promise<MediaMatch[]>;
+  /** Fiche exacte d'un film ou d'une série par son identifiant (lien collé par l'utilisateur) ; `null` si introuvable. */
+  getById?(id: string, type: 'movie' | 'series'): Promise<MediaMatch | null>;
   getEpisode?(seriesId: string, season: number, episode: number): Promise<EpisodeDetails | null>;
   /** Tous les épisodes d'une saison : sert à retrouver par date un épisode que ce fournisseur numérote autrement. */
   getSeason?(seriesId: string, season: number): Promise<EpisodeDetails[]>;

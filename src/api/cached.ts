@@ -6,10 +6,11 @@ const DAY_MS = 24 * 3600_000;
 const TTL_MS = 30 * DAY_MS;
 const EMPTY_TTL_MS = DAY_MS;
 
-/** Décorateur : met en cache `search` et `getEpisode` d'un fournisseur (jamais les erreurs). */
+/** Décorateur : met en cache `search`, `getById` et `getEpisode` d'un fournisseur (jamais les erreurs). */
 export class CachedProvider implements MetadataProvider {
   readonly id: ProviderId;
   readonly label: string;
+  getById?: (id: string, type: 'movie' | 'series') => Promise<MediaMatch | null>;
   getEpisode?: (seriesId: string, season: number, episode: number) => Promise<EpisodeDetails | null>;
   getSeason?: (seriesId: string, season: number) => Promise<EpisodeDetails[]>;
   private readonly inflight = new Map<string, Promise<unknown>>();
@@ -22,6 +23,10 @@ export class CachedProvider implements MetadataProvider {
   ) {
     this.id = inner.id;
     this.label = inner.label;
+    if (inner.getById) {
+      const getById = inner.getById.bind(inner);
+      this.getById = (id, type) => this.cached(['id', type, id], () => getById(id, type));
+    }
     if (inner.getEpisode) {
       const getEpisode = inner.getEpisode.bind(inner);
       this.getEpisode = (seriesId, season, episode) =>

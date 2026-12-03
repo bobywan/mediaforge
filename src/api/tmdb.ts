@@ -79,6 +79,17 @@ export class TmdbProvider implements MetadataProvider {
       .filter((m): m is MediaMatch => m !== null);
   }
 
+  async getById(id: string, type: 'movie' | 'series'): Promise<MediaMatch | null> {
+    if (!/^\d+$/.test(id)) return null; // l'id entre dans le chemin de la requête
+    const mediaType = type === 'movie' ? 'movie' : 'tv';
+    try {
+      return this.toMatch(await this.get<TmdbResult>(`/${mediaType}/${id}`), mediaType);
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 404) return null;
+      throw err;
+    }
+  }
+
   async getEpisode(seriesId: string, season: number, episode: number): Promise<EpisodeDetails | null> {
     try {
       const data = await this.get<TmdbEpisode>(`/tv/${seriesId}/season/${season}/episode/${episode}`);

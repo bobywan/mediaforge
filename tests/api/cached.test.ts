@@ -105,6 +105,29 @@ describe('CachedProvider', () => {
     expect(provider.supports('movie')).toBe(false);
   });
 
+  it('met en cache getById par id et type, y compris null (24 h)', async () => {
+    const getById = vi.fn(async (): Promise<MediaMatch | null> => match);
+    const { provider } = setup({ getById });
+    expect(await provider.getById?.('1', 'series')).toEqual(match);
+    expect(await provider.getById?.('1', 'series')).toEqual(match);
+    expect(getById).toHaveBeenCalledTimes(1);
+    await provider.getById?.('1', 'movie');
+    expect(getById).toHaveBeenCalledTimes(2);
+
+    const missing = vi.fn(async () => null);
+    const { provider: other, advance } = setup({ getById: missing });
+    expect(await other.getById?.('9', 'series')).toBeNull();
+    expect(await other.getById?.('9', 'series')).toBeNull();
+    expect(missing).toHaveBeenCalledTimes(1);
+    advance(DAY);
+    await other.getById?.('9', 'series');
+    expect(missing).toHaveBeenCalledTimes(2);
+  });
+
+  it('n\'expose pas getById si le fournisseur n\'en a pas', () => {
+    expect(setup().provider.getById).toBeUndefined();
+  });
+
   it('n\'expose pas getEpisode si le fournisseur n\'en a pas', () => {
     const { provider } = setup({ getEpisode: undefined });
     expect(provider.getEpisode).toBeUndefined();

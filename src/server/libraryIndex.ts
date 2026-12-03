@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
+import type { MediaMatch } from '../api/provider.js';
 import { cardFolder, type LibraryEntry } from '../core/library.js';
 import type { ScoredMatch } from '../core/matcher.js';
 import { DETECTION_VERSION } from '../core/media/probe.js';
@@ -99,6 +100,9 @@ export class LibraryIndex {
     // Dernières erreurs d'un lot (retrait ou renommage), conservées au redémarrage jusqu'à ce qu'un lot du même type les remplace ou qu'on les écarte.
     db.exec(`CREATE TABLE IF NOT EXISTS batch_errors (
       kind TEXT NOT NULL, path TEXT NOT NULL, message TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, path))`);
+    // Association choisie à la main, par chemin : survit aux changements de la ligne `files` (repassée `pending`, oubliée après un renommage)
+    // pour que le scan suivant ne refasse pas une recherche automatique.
+    db.exec('CREATE TABLE IF NOT EXISTS manual_matches (path TEXT PRIMARY KEY, choice_json TEXT NOT NULL)');
     // OMDb et AniDB ont été retirés : leurs associations (même manuelles) repassent `pending` pour être re-vérifiées par TMDb/TVmaze,
     // sinon le verrou de dossier (`folderMatch`) imposerait un fournisseur disparu. Sans effet une fois les lignes migrées.
     db.exec(`UPDATE files SET state = 'pending', destination = NULL, match_json = NULL, message = NULL
@@ -288,16 +292,58 @@ export class LibraryIndex {
     return { provider, id, title, ...(year !== undefined ? { year } : {}), type: 'series', score };
   }
 
-  /** Association choisie à la main : remplace le verdict des fichiers déjà indexés (hors ignorés), même s'ils ne sont plus `pending`. */
-  setChoice(results: Map<string, IndexResult>): void {
+  /**
+   * Association choisie à la main : remplace le verdict des fichiers déjà indexés (hors ignorés), même s'ils ne sont plus `pending`.
+   * Avec `choice`, elle est aussi mémorisée pour ces fichiers (remplace la précédente) : voir `choices`.
+   */
+  setChoice(results: Map<string, IndexResult>, choice?: MediaMatch): void {
     const upd = this.db.prepare(
       "UPDATE files SET state = ?, destination = ?, match_json = ?, message = ?, checked_at = ?, original_language = ? WHERE path = ? AND state != 'ignored'",
     );
+    const keep = this.db.prepare("INSERT OR REPLACE INTO manual_matches (path, choice_json) SELECT path, ? FROM files WHERE path = ? AND state != 'ignored'");
+    // Seuls les champs d'une association sont gardés : la requête peut porter la fiche complète (affiche, résumé).
+    const json = choice
+      ? JSON.stringify({
+          provider: choice.provider,
+          id: choice.id,
+          title: choice.title,
+          type: choice.type,
+          ...(choice.year !== undefined && { year: choice.year }),
+          ...(choice.originalLanguage && { originalLanguage: choice.originalLanguage }),
+        })
+      : undefined;
     const at = this.now();
     this.tx(() => {
-      for (const [p, r] of results) upd.run(r.state, r.destination ?? null, r.match ? JSON.stringify(r.match) : null, r.message ?? null, at, r.originalLanguage ?? null, p);
+      for (const [p, r] of results) {
+        upd.run(r.state, r.destination ?? null, r.match ? JSON.stringify(r.match) : null, r.message ?? null, at, r.originalLanguage ?? null, p);
+        if (json) keep.run(json, p);
+      }
     });
     this.markDuplicates();
+  }
+
+  /** Associations manuelles mémorisées de ces chemins (ceux sans choix sont absents). */
+  choices(paths: string[]): Map<string, MediaMatch> {
+    const get = this.db.prepare('SELECT choice_json FROM manual_matches WHERE path = ?');
+    const out = new Map<string, MediaMatch>();
+    for (const p of paths) {
+      const row = get.get(p) as { choice_json: string } | undefined;
+      if (row) out.set(p, JSON.parse(row.choice_json) as MediaMatch);
+    }
+    return out;
+  }
+
+  /** Après un renommage réussi : le choix suit le fichier. Celui déjà posé sur la destination est écrasé (ou effacé si la source n'en a pas). */
+  moveChoices(ops: { from: string; to: string }[]): void {
+    const del = this.db.prepare('DELETE FROM manual_matches WHERE path = ?');
+    const move = this.db.prepare('UPDATE manual_matches SET path = ? WHERE path = ?');
+    this.tx(() => {
+      for (const { from, to } of ops) {
+        if (from === to) continue;
+        del.run(to);
+        move.run(to, from);
+      }
+    });
   }
 
   /** Fichiers qui revendiquent une destination (ok, to_rename, conflict, duplicate), groupés par `claimKey`, triés par chemin. */
@@ -343,11 +389,14 @@ export class LibraryIndex {
   /** Supprime les lignes dont le chemin n'est pas dans `seen` ; renvoie leur nombre. `within` (scan ciblé) : jamais celles hors de ces dossiers ou fichiers, que le scan n'a pas parcourus. */
   purge(seen: Set<string>, within?: string[]): number {
     const del = this.db.prepare('DELETE FROM files WHERE path = ?');
+    const delChoice = this.db.prepare('DELETE FROM manual_matches WHERE path = ?');
     const { sql, args } = scopeSql(within);
     let n = 0;
     this.tx(() => {
       for (const r of this.db.prepare(`SELECT path FROM files WHERE 1 = 1${sql}`).all(...args)) {
-        if (!seen.has(r.path as string)) n += Number(del.run(r.path as string).changes);
+        if (seen.has(r.path as string)) continue;
+        n += Number(del.run(r.path as string).changes);
+        delChoice.run(r.path as string); // le choix manuel d'un fichier disparu n'a plus de raison d'être
       }
     });
     if (n > 0) this.markDuplicates();
