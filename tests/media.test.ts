@@ -29,6 +29,12 @@ describe('trackRemoval', () => {
     expect(tr('subtitle', 'fre', 'Français Forcé (VFQ)')).toBe('vfq');
   });
 
+  it('sous-titres fr suffixés « (CA) » : vfq ; « (FR) » gardés', () => {
+    expect(tr('subtitle', 'fre', 'FPlayHD French Forced (CA)')).toBe('vfq');
+    expect(tr('subtitle', 'fre', 'FPlayHD French Full (CA)')).toBe('vfq');
+    expect(tr('subtitle', 'fre', 'FPlayHD French Full (FR)')).toBeNull();
+  });
+
   it('VFF, TrueFrench, sous-titre sans titre, VO, langue seule : jamais retiré', () => {
     for (const title of ['French', 'TrueFrench', 'VFF', 'Français', 'Français Forcé (VFF)', null]) {
       expect(tr('audio', 'fre', title), String(title)).toBeNull();
