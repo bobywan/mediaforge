@@ -45,15 +45,15 @@ export const missingToolError = (tool: string, cause?: unknown): MediaToolError 
   new MediaToolError(`${tool} est introuvable : installer ffmpeg sur le serveur.`, 503, { cause });
 
 const FRENCH = new Set(['fr', 'fre', 'fra']);
-const QUEBEC_TITLE = /qu[ée]b|canad|\bvfq\b|\bvfc\b|fr[-_ ]?ca/i;
+const QUEBEC_TITLE = /qu[ée]b|canad|\bvfq\b|\bvfc\b|fr[-_ ]?ca|\(ca\)/i; // « (CA) » : ex. « French Full (CA) »
 const AD_TITLE = /audio[ -]?desc|description audio/i; // couvre aussi « audiodescription »
 const AD_ABBR = /\bAD\b/; // sensible à la casse : « Mad Max » ou « Adventure » ne doivent pas matcher
 
 /**
  * Version de la règle de détection ci-dessous : à incrémenter à chaque changement, le cache de sonde ignore les lignes d'une autre version.
- * 2 : sous-titres VFQ et audiodescription (1 : audio VFQ seulement). 3 : fr-CA par `language_ietf`. 4 : autres langues que la VO et le français (dépend de la VO).
+ * 2 : sous-titres VFQ et audiodescription (1 : audio VFQ seulement). 3 : fr-CA par `language_ietf`. 4 : autres langues que la VO et le français (dépend de la VO). 5 : titre en « (CA) ».
  */
-export const DETECTION_VERSION = 4;
+export const DETECTION_VERSION = 5;
 
 // shortcut: table courte des codes ISO 639-2 (B et T) vers 639-1 ; un code absent est comparé tel quel (la VO TMDb est déjà en 639-1). Compléter si une langue courante manque.
 const ISO1: Record<string, string> = {

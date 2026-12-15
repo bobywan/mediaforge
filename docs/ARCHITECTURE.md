@@ -72,14 +72,14 @@ Callback `onStripped(rel, size, mtimeMs)` : après chaque retrait réussi, met �
 - **`namer.ts`** : `buildDestination(format, input)`. Jetons `{title} {year} {season[:N]} {episode[:N]} {episodeTitle}`. Les parties optionnelles (` ({year})`, ` - {episodeTitle}`) disparaissent si la valeur manque. Un gabarit d'épisode doit contenir `{season}` et `{episode}` dans le nom, sinon erreur. `loadConfig` ne garde que le dernier segment de `MOVIE_FORMAT` / `EPISODE_FORMAT` (les dossiers d'un ancien gabarit sont ignorés). `part` ajoute ` - cdN`. Segments nettoyés (`:` -> ` -`, caractères interdits retirés, 180 caractères max). Défauts : film `{title} ({year})`, épisode `{title} - {season}x{episode:2} - {episodeTitle}`.
 - **`library.ts`** : `resolveInRoot` (refuse `..`, absolu, lien symbolique sortant ; 400/404 via `LibraryPathError`), `listDirectory`, `scanVideos` (parcours profondeur trié, paginé par curseur = chemin du dernier fichier, liens symboliques non suivis, fichiers cachés ignorés, `onError` pour ignorer un dossier illisible), `isVideo`. Extensions vidéo : mkv mp4 avi mov wmv m4v flv webm ts mpg mpeg m2ts.
 - **`rename.ts`** : `applyRenames(root, ops, minAgeMs)` ne s'arrête jamais sur une erreur ; refuse les destinations identiques dans la requête (casse ignorée), les sources non vidéo ou trop récentes, l'écrasement (jamais), `EXDEV` (deux volumes). `resolveNewPath` valide une destination qui n'existe pas encore (y compris via les liens symboliques des ancêtres).
-- **`media/probe.ts`** : `probeTracks` (ffprobe JSON), `trackRemoval` (règle de détection), `DETECTION_VERSION = 4` (à incrémenter à chaque changement de règle : les sondes mémorisées d'une autre version sont ignorées), `MediaToolError` (`status` 409/422/500/503, `noop` = rien à retirer).
+- **`media/probe.ts`** : `probeTracks` (ffprobe JSON), `trackRemoval` (règle de détection), `DETECTION_VERSION = 5` (à incrémenter à chaque changement de règle : les sondes mémorisées d'une autre version sont ignorées), `MediaToolError` (`status` 409/422/500/503, `noop` = rien à retirer).
 - **`media/strip.ts`** : `planStrip` (refuse le no-op et un fichier sans audio restant), `stripQuebecAudio` : `ffmpeg -c copy` vers un temporaire caché `.<nom>.strip-tmp.<ext>` dans le même dossier, vérification par ffprobe, contrôle que le fichier n'a pas changé pendant le remux, `chmod`, `rename` atomique. Un remux par fichier à la fois, plafond 6 h.
 
 ### Règle de détection des pistes (audio et sous-titres)
 
 | `remove` | Condition |
 | --- | --- |
-| `vfq` | langue `fr/fre/fra` et titre `/qu[ée]b\|canad\|\bvfq\b\|\bvfc\b\|fr[-_ ]?ca/i`, ou `language_ietf` = `fr-CA` |
+| `vfq` | langue `fr/fre/fra` et titre `/qu[ée]b\|canad\|\bvfq\b\|\bvfc\b\|fr[-_ ]?ca\|\(ca\)/i`, ou `language_ietf` = `fr-CA` |
 | `ad` | audio avec disposition `visual_impaired`, ou titre `/audio[ -]?desc\|description audio/i`, ou `\bAD\b` en majuscules |
 | `lang` | langue ni la VO ni le français ; seulement si la VO est connue (`originalLanguage` de TMDb) et `STRIP_OTHER_LANGUAGES=true` ; `und`, `mis`, `zxx` et l'absence de langue sont conservés |
 
