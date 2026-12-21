@@ -57,10 +57,11 @@ export async function pathExists(abs: string): Promise<boolean> {
 }
 
 /**
- * Déplace/renomme des vidéos à l'intérieur de la racine. N'écrase jamais un fichier existant ; refuse une source modifiée depuis moins de `minAgeMs` (téléchargement possible).
+ * Déplace/renomme des vidéos à l'intérieur de la racine. N'écrase jamais un fichier existant ; refuse une source modifiée depuis moins de `minAgeMs` (téléchargement possible),
+ * sauf si `writtenByUs(source, taille, mtimeMs)` répond vrai (fichier que MediaForge vient lui-même de réécrire).
  * Un échec n'interrompt jamais la suite. Deux opérations de la requête qui visent la même destination (casse ignorée) sont refusées toutes les deux : aucune n'est déplacée.
  */
-export async function applyRenames(root: string, ops: RenameOp[], minAgeMs = 0): Promise<RenameResult[]> {
+export async function applyRenames(root: string, ops: RenameOp[], minAgeMs = 0, writtenByUs?: (rel: string, size: number, mtimeMs: number) => boolean): Promise<RenameResult[]> {
   const targets = await Promise.all(ops.map((op) => resolveNewPath(root, op.to).then((d) => d.toLowerCase(), () => null)));
   const taken = new Map<string, number>();
   for (const t of targets) if (t) taken.set(t, (taken.get(t) ?? 0) + 1);
@@ -74,7 +75,7 @@ export async function applyRenames(root: string, ops: RenameOp[], minAgeMs = 0):
       if (!st.isFile() || !isVideo(source.abs)) {
         throw new LibraryPathError('La source doit être un fichier vidéo.', 400);
       }
-      if (minAgeMs > 0 && Date.now() - st.mtimeMs < minAgeMs) {
+      if (minAgeMs > 0 && Date.now() - st.mtimeMs < minAgeMs && !writtenByUs?.(source.rel, st.size, st.mtimeMs)) {
         throw new LibraryPathError(`Fichier modifié il y a moins de ${Math.round(minAgeMs / 60_000)} min : téléchargement peut-être en cours.`, 400);
       }
       if (!isVideo(op.to)) throw new LibraryPathError('La destination doit garder une extension vidéo.', 400);

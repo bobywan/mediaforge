@@ -57,7 +57,7 @@ export async function buildApp({ config, registry, cache }: AppOptions): Promise
   const index = cache ? new LibraryIndex(cache.db) : undefined;
   const probes = new ProbeCache(cache?.db);
   const indexer = index ? new Indexer(index, providers, config, app.log, probes) : undefined;
-  registerRenameRoutes(app, providers, config, index);
+  registerRenameRoutes(app, providers, config, index, probes);
   registerProviderRoutes(app, providers);
   registerCacheRoutes(app, cache);
   registerLibraryIndexRoutes(app, index, indexer);

@@ -27,6 +27,8 @@ const EXTRA_COLUMNS: [name: string, type: string][] = [
   ['tracks_to_remove', 'INTEGER'],
   ['probed_at', 'INTEGER'],
   ['probe_detection', 'INTEGER'],
+  // 1 : taille et date actuelles ont été écrites par MediaForge (retrait de pistes) ; le fichier n'est donc pas en cours de téléchargement. Remis à NULL dès que le scan voit autre chose.
+  ['written_by_us', 'INTEGER'],
 ];
 
 export type LibraryGroup = NonNullable<PlanItem['match']> & { files: number; lowest: number; folder: string; library: string; states: Partial<Record<IndexState, number>> };
@@ -170,6 +172,7 @@ export class LibraryIndex {
          tracks_to_remove = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.tracks_to_remove END,
          probed_at = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.probed_at END,
          probe_detection = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.probe_detection END,
+         written_by_us = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.written_by_us END,
          size = excluded.size, mtime = excluded.mtime, state = 'pending', destination = NULL, match_json = NULL, message = NULL`,
     );
     let changed = false;
@@ -191,10 +194,10 @@ export class LibraryIndex {
     if (changed) this.markDuplicates(); // un fichier modifié quitte son groupe de doublons, même s'il reste en attente
   }
 
-  /** Chemins à (re)vérifier, au plus `limit`, par ordre alphabétique ; ceux modifiés après `maxMtime` (ms) sont écartés (trop récents). `within` : seulement sous ces dossiers ou fichiers. */
+  /** Chemins à (re)vérifier, au plus `limit`, par ordre alphabétique ; ceux modifiés après `maxMtime` (ms) sont écartés (trop récents), sauf ceux que MediaForge vient d'écrire (`written_by_us`). `within` : seulement sous ces dossiers ou fichiers. */
   pending(limit: number, maxMtime = Number.MAX_SAFE_INTEGER, within?: string[]): string[] {
     const { sql, args } = scopeSql(within);
-    const rows = this.db.prepare(`SELECT path FROM files WHERE state = 'pending' AND mtime <= ?${sql} ORDER BY path LIMIT ?`).all(maxMtime, ...args, limit);
+    const rows = this.db.prepare(`SELECT path FROM files WHERE state = 'pending' AND (mtime <= ? OR written_by_us = 1)${sql} ORDER BY path LIMIT ?`).all(maxMtime, ...args, limit);
     return rows.map((r) => r.path as string);
   }
 
@@ -207,7 +210,7 @@ export class LibraryIndex {
   /** Nombre de fichiers `pending` modifiés après `maxMtime` (ms) : ceux que `pending(limit, maxMtime)` écarte. */
   countTooRecent(maxMtime: number, within?: string[]): number {
     const { sql, args } = scopeSql(within);
-    return Number((this.db.prepare(`SELECT COUNT(*) AS n FROM files WHERE state = 'pending' AND mtime > ?${sql}`).get(maxMtime, ...args) as { n: number }).n);
+    return Number((this.db.prepare(`SELECT COUNT(*) AS n FROM files WHERE state = 'pending' AND mtime > ? AND written_by_us IS NOT 1${sql}`).get(maxMtime, ...args) as { n: number }).n);
   }
 
   /** Enregistre le verdict ; sans effet si la ligne n'est plus `pending` (ignorée ou supprimée entre-temps). */
@@ -415,8 +418,37 @@ export class LibraryIndex {
   /** Nouvelle taille et date d'un fichier réécrit sous le même nom (retrait de pistes) : son verdict reste valable, il n'est pas revérifié auprès des fournisseurs ; plus aucune piste à retirer. */
   restat(path: string, size: number, mtimeMs: number): void {
     this.db
-      .prepare('UPDATE files SET size = ?, mtime = ?, tracks_to_remove = 0, probed_at = ?, probe_detection = ? WHERE path = ?')
+      .prepare('UPDATE files SET size = ?, mtime = ?, tracks_to_remove = 0, probed_at = ?, probe_detection = ?, written_by_us = 1 WHERE path = ?')
       .run(size, Math.floor(mtimeMs), this.now(), DETECTION_VERSION, path);
+  }
+
+  /** Vrai si taille et date (ms) sont exactement celles que MediaForge a écrites au retrait de pistes : la garde d'âge ne s'applique pas. */
+  isOurWrite(path: string, size: number, mtimeMs: number): boolean {
+    return this.db.prepare('SELECT 1 FROM files WHERE path = ? AND size = ? AND mtime = ? AND written_by_us = 1').get(path, size, Math.floor(mtimeMs)) !== undefined;
+  }
+
+  /**
+   * Après un renommage réussi : la ligne de la source devient celle de la destination (sans nouveau scan). Destination = celle prévue par le plan -> `ok` ;
+   * annulation (même dossier que la destination mémorisée) -> `to_rename` vers cette destination ; autre cas -> `pending` (re-vérifié au scan). Une source absente de l'index n'invente rien.
+   */
+  moveRows(ops: { from: string; to: string }[]): void {
+    const del = this.db.prepare('DELETE FROM files WHERE path = ?');
+    const get = this.db.prepare('SELECT state, destination FROM files WHERE path = ?');
+    const move = this.db.prepare('UPDATE files SET path = ?, state = ?, message = NULL WHERE path = ?');
+    const reset = this.db.prepare("UPDATE files SET path = ?, state = 'pending', destination = NULL, match_json = NULL, message = NULL WHERE path = ?");
+    this.tx(() => {
+      for (const { from, to } of ops) {
+        if (from === to) continue;
+        del.run(to);
+        const row = get.get(from) as Pick<Row, 'state' | 'destination'> | undefined;
+        if (!row) continue;
+        if (row.state === 'ignored') move.run(to, 'ignored', from);
+        else if (row.destination === to) move.run(to, 'ok', from);
+        else if (row.destination && (row.state === 'ok' || row.state === 'to_rename') && path.posix.dirname(row.destination) === path.posix.dirname(to)) move.run(to, 'to_rename', from);
+        else reset.run(to, from);
+      }
+    });
+    this.markDuplicates();
   }
 
   /** Fichiers jamais sondés, ou sondés avec une autre version de la règle de détection. */
