@@ -88,6 +88,7 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
       try {
         // La ligne d'index, la sonde et le choix manuel suivent le fichier (annulation comprise) : la liste est à jour sans nouveau scan, la destination n'est ni re-cherchée ni re-sondée.
         const moves = done.map((r) => ({ from: path.posix.normalize(r.from), to: path.posix.normalize(r.to) }));
+        // shortcut: trois écritures séparées, une erreur au milieu laisse un état mixte que le scan suivant corrige ; tout regrouper dans une transaction si cela arrive.
         index?.moveRows(moves);
         index?.moveChoices(moves);
         for (const m of moves) probes?.move(m.from, m.to);
