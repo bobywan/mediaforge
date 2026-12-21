@@ -912,6 +912,12 @@
     say($('statsNote'), [`En attente de vérification : ${c.pending ?? 0}`, s.tooRecent ? `trop récents (téléchargement en cours ?) : ${s.tooRecent}` : '', cl.unprobed ? `${plural(cl.unprobed, 'fichier pas encore analysé', 'fichiers pas encore analysés')} pour le nettoyage` : ''].filter(Boolean).join(' · ') + '.');
   }
 
+  // Les listes tirées de l'index (bibliothèque, page d'un titre, à nettoyer) se relisent : après un scan ou un renommage, les chemins ont changé.
+  function reloadLists() {
+    loadLibrary().then(() => { if (view === 'title' && tG) showTitle(tG.provider, tG.id, tG.folder); });
+    cleanLoaded = false; if (view === 'clean') loadClean(true);
+  }
+
   async function refreshStatus() {
     clearTimeout(idxTimer);
     const r = await api('/api/index/status');
@@ -943,7 +949,7 @@
     for (const n of document.querySelectorAll('.nRename')) { n.hidden = !counts.to_rename; say(n, counts.to_rename ?? 0); n.setAttribute('aria-label', plural(counts.to_rename ?? 0, 'fichier à renommer', 'fichiers à renommer')); }
     syncClean();
     if (s.running) idxTimer = setTimeout(refreshStatus, 1500); // réarmé seulement pendant un scan
-    else if (wasRunning) { loadLibrary().then(() => { if (view === 'title' && tG) showTitle(tG.provider, tG.id, tG.folder); }); cleanLoaded = false; if (view === 'clean') loadClean(true); if (view === 'rename' && indexState) loadIndex(indexState); loadErrors('strip'); loadErrors('rename'); }
+    else if (wasRunning) { reloadLists(); if (view === 'rename' && indexState) loadIndex(indexState); loadErrors('strip'); loadErrors('rename'); }
     wasRunning = s.running;
   }
 
@@ -1979,7 +1985,7 @@
     say($('renameStatus'), `${done.length} / ${results.length} renommé(s)` + (failed.length ? `, ${plural(failed.length, 'échec', 'échecs')} (détail ci-dessus et sur chaque ligne ; les autres fichiers ne sont pas bloqués)` : '') + '.' + (error ? ` Interrompu : ${error}` : ''));
     syncPlan();
     openDir(currentPath);
-    loadErrors('rename'); refreshStatus();
+    reloadLists(); loadErrors('rename'); refreshStatus();
   };
 
   undoBtn.onclick = async () => {
@@ -1993,7 +1999,7 @@
     say($('renameStatus'), left.length ? `Annulation partielle : ${left.length} restant(s) — ${error || first?.error}` : 'Renommage annulé : les fichiers ont retrouvé leur nom.');
     lastApplied = left; syncPlan();
     openDir(currentPath);
-    loadErrors('rename'); refreshStatus();
+    reloadLists(); loadErrors('rename'); refreshStatus();
   };
 
   // Réessayer : on refait le plan de ces fichiers (leur état a pu changer), l'utilisateur coche et applique.

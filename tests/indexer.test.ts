@@ -637,7 +637,7 @@ describe('API /api/index', () => {
     }
   });
 
-  it('apply : supprime les lignes de from et to, le prochain scan les re-vérifie', async () => {
+  it('apply : la ligne de from suit le fichier ; hors destination prévue, elle est re-vérifiée au scan', async () => {
     const t = await appWith(['vrac/Heat.1995.mkv', 'vrac/Alien.1979.mkv']);
     await t.scan();
     expect((await t.status()).counts).toMatchObject({ to_rename: 2 });
@@ -647,7 +647,7 @@ describe('API /api/index', () => {
       payload: { operations: [{ from: 'vrac/Heat.1995.mkv', to: 'Films/Heat (1995).mkv' }] },
     });
     expect(res.json().results[0].status).toBe('renamed');
-    expect((await t.status()).counts).toMatchObject({ to_rename: 1 });
+    expect((await t.status()).counts).toMatchObject({ pending: 1, to_rename: 1 }); // `Films/` n'est pas la destination prévue (`vrac/…`) : re-vérifié au scan
     await t.scan();
     expect((await t.status()).counts).toMatchObject({ ok: 1, to_rename: 1 });
     // opération en erreur : l'index n'est pas touché

@@ -7,9 +7,10 @@ import { applyRenames, type RenameOp } from '../../core/rename.js';
 import { toResult } from '../indexer.js';
 import type { LibraryIndex } from '../libraryIndex.js';
 import { planFiles } from '../planService.js';
+import type { ProbeCache } from '../probeCache.js';
 import { PROVIDER_IDS } from './match.js';
 
-export function registerRenameRoutes(app: FastifyInstance, registry: ProviderRegistry, config: Config, index?: LibraryIndex): void {
+export function registerRenameRoutes(app: FastifyInstance, registry: ProviderRegistry, config: Config, index?: LibraryIndex, probes?: ProbeCache): void {
   app.post<{ Body: { files: string[]; provider?: string; choice?: MediaMatch } }>(
     '/api/rename/plan',
     {
@@ -81,14 +82,16 @@ export function registerRenameRoutes(app: FastifyInstance, registry: ProviderReg
       },
     },
     async (request) => {
-      const results = await applyRenames(config.mediaRoot, request.body.operations, config.scanMinAgeMinutes * 60_000);
+      const results = await applyRenames(config.mediaRoot, request.body.operations, config.scanMinAgeMinutes * 60_000, index && ((rel, size, mtimeMs) => index.isOurWrite(rel, size, mtimeMs)));
       const done = results.filter((r) => r.status === 'renamed');
       request.log.info({ renamed: done.length, total: results.length }, 'Renommage appliqué');
       try {
-        // Les lignes d'index de la source et de la destination sont périmées : le prochain scan les re-vérifie.
-        index?.forget(done.flatMap((r) => [path.posix.normalize(r.from), path.posix.normalize(r.to)]));
-        // Le choix manuel suit le fichier (annulation comprise) : la destination, re-scannée, n'est pas re-cherchée.
-        index?.moveChoices(done.map((r) => ({ from: path.posix.normalize(r.from), to: path.posix.normalize(r.to) })));
+        // La ligne d'index, la sonde et le choix manuel suivent le fichier (annulation comprise) : la liste est à jour sans nouveau scan, la destination n'est ni re-cherchée ni re-sondée.
+        const moves = done.map((r) => ({ from: path.posix.normalize(r.from), to: path.posix.normalize(r.to) }));
+        // shortcut: trois écritures séparées, une erreur au milieu laisse un état mixte que le scan suivant corrige ; tout regrouper dans une transaction si cela arrive.
+        index?.moveRows(moves);
+        index?.moveChoices(moves);
+        for (const m of moves) probes?.move(m.from, m.to);
         // Les erreurs du dernier lot remplacent les précédentes (un lot réussi les efface) : elles survivent au redémarrage, la section Renommer les relit.
         index?.replaceErrors('rename', results.filter((r) => r.status === 'error').map((r) => ({ path: r.from, message: r.error ?? 'Échec.' })));
         // shortcut: un renommage envoyé en plusieurs requêtes (plus de 1000 fichiers) ne garde que la dernière dans le journal ; ajouter un mode « ajout » si besoin.

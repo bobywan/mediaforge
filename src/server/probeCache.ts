@@ -35,6 +35,12 @@ export class ProbeCache {
     return n;
   }
 
+  /** Après un renommage : la sonde suit le fichier (taille et date inchangées), ffprobe n'est pas relancé. */
+  move(from: string, to: string): void {
+    this.db.prepare('DELETE FROM probes WHERE path = ?').run(to);
+    this.db.prepare('UPDATE probes SET path = ? WHERE path = ?').run(to, from);
+  }
+
   set(rel: string, size: number, mtimeMs: number, vfqTracks: number, originalLanguage = ''): void {
     this.db
       .prepare('INSERT OR REPLACE INTO probes (path, size, mtime, vfq_tracks, detection, original_language) VALUES (?, ?, ?, ?, ?, ?)')
