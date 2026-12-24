@@ -9,18 +9,55 @@ permissions:
   contents: write
   packages: write
 
-# Un push plus récent annule la publication en cours : sinon deux publications en parallèle,
-# la dernière à finir gagne `latest`, pas le dernier commit.
-concurrency:
-  group: docker-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  publish:
+  # Tags vX.Y.Z et releases GitHub selon les types de commit (scripts/release.js). L'image publiée
+  # porte le dernier tag : c'est lui qui fait foi, pas package.json.
+  release:
     needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    # Never cancelled: a release must never stop half-way.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      # Tip of main, not the pushed commit: two close merges run one after the other, and the second must see the first's tags.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Tag and publish releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tags="$(node scripts/release.js --tag --push | sed -n 's/^tag \(v[0-9.]*\) .*/\1/p')"
+          for tag in ${tags}; do
+            node scripts/release.js --notes "${tag}" > "${RUNNER_TEMP}/notes.md"
+            gh release create "${tag}" --verify-tag --title "${tag}" --notes-file "${RUNNER_TEMP}/notes.md"
+          done
+
+      - id: ver
+        run: echo "version=$(git describe --tags --abbrev=0 --match 'v*' | sed 's/^v//')" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: release
+    # A newer push makes this build useless: cancel it (only this job, never the release).
+    concurrency:
+      group: image-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -31,9 +68,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # La version de package.json fait foi : une version jamais publiée devient une release (tag vX.Y.Z).
-      - id: ver
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v7
         with:
           context: .
@@ -43,18 +77,7 @@ jobs:
           build-args: GIT_SHA=${{ github.sha }}
           tags: |
             ghcr.io/bobywan/mediaforge:latest
-            ghcr.io/bobywan/mediaforge:${{ steps.ver.outputs.version }}
+            ghcr.io/bobywan/mediaforge:${{ needs.release.outputs.version }}
             ghcr.io/bobywan/mediaforge:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      # Après la publication de l'image : la release n'annonce jamais une image qui n'existe pas encore.
-      - name: Release si la version est nouvelle
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.ver.outputs.version }}
-        run: |
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
-            echo "v$VERSION existe déjà : pas de nouvelle release."
-          else
-            gh release create "v$VERSION" --target "$GITHUB_SHA" --generate-notes --title "v$VERSION"
-          fi
