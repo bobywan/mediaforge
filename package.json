@@ -17,6 +17,7 @@
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
     "release:plan": "node scripts/release.js",
+    "test:release": "node --test scripts/release.check.mjs",
     "test:watch": "vitest",
     "bundle": "esbuild src/index.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/bundle.cjs",
     "package:sea": "npm run bundle && node scripts/build-sea.mjs",
